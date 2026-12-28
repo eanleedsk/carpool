@@ -206,7 +206,7 @@
   <h2>지도로 보기 <button class="map-btn" id="showAll" type="button">전체 보기</button></h2>
   <div id="map"></div>
   <div class="map-help">
-    <b>차 번호를 누르면 티맵 길안내를 고를 수 있습니다.</b> 번호 동그라미 = 운전자, 같은 색 작은 동그라미 = 그 차 동승자, 회색 = 혼자 오는 차, 주황 ★ = 호텔.
+    <b>차 번호나 카드를 누르면 지도에 그 차만 보이고 티맵 길안내 창이 열립니다. 같은 차를 한 번 더 누르면 모든 차가 다시 보입니다.</b> 번호 동그라미 = 운전자, 같은 색 작은 동그라미 = 그 차 동승자, 회색 = 혼자 오는 차, 주황 ★ = 호텔.
     위치는 집이 아니라 동네 수준의 대략 위치이고, 선은 실제 길이 아니라 순서만 보여 주는 직선입니다.
   </div>
 
@@ -391,13 +391,13 @@ function carCard(car, idx) {
   card.setAttribute("data-drop", car.driver);
   // 카드 어디를 눌러도 지도에서 그 차를 보여 주고, 탑승 장소 입력·티맵 길안내 창을 연다
   card.style.cursor = "pointer";
-  card.addEventListener("click", function () { if (dragJust) return; focusCar(idx, false); openNav(idx); });
+  card.addEventListener("click", function () { if (dragJust) return; pickCar(idx); });
   const head = el("div", "car-head");
   const left = el("div");
   const num = el("span", "num", String(idx + 1));
   num.style.background = carColor(idx);
   num.title = "누르면 티맵 길안내";
-  num.addEventListener("click", function (ev) { ev.stopPropagation(); openNav(idx); });
+  num.addEventListener("click", function (ev) { ev.stopPropagation(); pickCar(idx); });
   left.appendChild(num);
   left.appendChild(el("span", "driver", nm(car.driver)));
   left.appendChild(el("span", "area", "  " + car.area + " 출발"));
@@ -499,6 +499,7 @@ function pickupLink(name) {
 // 차 번호를 눌렀을 때: 이 차가 들르는 곳을 순서대로 보여 주고, 고른 곳으로 티맵을 연다
 function openNav(idx) {
   const car = DATA.cars[idx];
+  navIdx = idx;
   document.getElementById("navTitle").textContent = (idx + 1) + "번 차 · " + nm(car.driver) + " 운전";
   const box = document.getElementById("navStops");
   box.textContent = "";
@@ -569,6 +570,7 @@ function openNav(idx) {
   document.getElementById("navBack").hidden = false;
 }
 function closeNav() {
+  navIdx = -1;
   document.getElementById("navBack").hidden = true;
 }
 
@@ -577,6 +579,8 @@ function renderCars() {
   const carsBox = document.getElementById("cars");
   carsBox.textContent = "";
   DATA.cars.forEach(function (car, i) { carsBox.appendChild(carCard(car, i)); });
+  // 카드를 다시 그려도 골라 둔 차의 강조는 유지한다
+  if (onlyCar >= 0 && document.getElementById("car-" + onlyCar)) document.getElementById("car-" + onlyCar).classList.add("hl");
 }
 
 // ===== 관리자: 조 편성 고치기 =====
@@ -626,6 +630,8 @@ function reloadData() {
   return loadAll(pagePw).then(function (res) {
     DATA = res.data;
     pickups = cleanPickups(res.pickups);
+    remember(res);
+    stale = false;
     dirty = 0;
     if (adminKey) adminState();
     redraw();
@@ -773,20 +779,101 @@ function moveRider(name, toDriver) {
   redraw();
 }
 function saveEdits() {
-  const now = new Date();
-  DATA.version = "관리자 수정 " + (now.getMonth() + 1) + "/" + now.getDate() + " " +
-    String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   adminState("저장하는 중입니다…");
   document.getElementById("admSave").disabled = true;
-  return adminPost(adminKey, { action: "set_data", data: DATA }).then(function () {
+  // 내가 고치는 사이 다른 곳(다른 관리자·PC)에서 조 편성이 바뀌었으면 덮어쓰기 전에 묻는다
+  return loadAll(pagePw).then(function (res) {
+    if (JSON.stringify(res.data) !== lastData &&
+        !window.confirm("그사이 다른 곳에서 조 편성이 바뀌었습니다.\n내 화면의 편성으로 덮어쓸까요?\n(취소하면 저장하지 않습니다. '끝내기'를 누르면 최신 편성을 다시 받아 옵니다)")) {
+      throw new Error("conflict");
+    }
+    const now = new Date();
+    DATA.version = "관리자 수정 " + (now.getMonth() + 1) + "/" + now.getDate() + " " +
+      String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    return adminPost(adminKey, { action: "set_data", data: DATA });
+  }).then(function () {
     dirty = 0;
+    stale = false;
+    lastData = JSON.stringify(DATA);
+    lastSeen = "";
     adminState("저장했습니다. 바뀐 차의 시각은 다시 계산해야 합니다.");
     document.getElementById("verChip").textContent = DATA.version;
-  }).catch(function () {
-    adminState("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요. (변경 " + dirty + "건은 화면에 남아 있습니다)");
+  }).catch(function (err) {
+    if (err && err.message === "conflict") {
+      adminState("저장하지 않았습니다. 다른 곳에서 편성이 바뀌었습니다. (내 변경 " + dirty + "건은 화면에 남아 있습니다)");
+    } else {
+      adminState("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요. (변경 " + dirty + "건은 화면에 남아 있습니다)");
+    }
     document.getElementById("admSave").disabled = false;
   });
 }
+
+// ===== 자동 새로 고침: 다른 사람이 입력·수정한 것을 새로 고침 없이 받아 온다 =====
+// 화면이 보이는 동안 15초마다(그리고 화면으로 돌아올 때) 저장소를 읽어, 바뀐 것이 있을 때만 다시 그린다.
+// 글자를 입력하는 중이거나 이름을 끄는 중에는 건드리지 않고 다음 차례로 미룬다.
+// 20분 동안 아무것도 누르지 않으면 쉬고, 다시 누르면 이어서 한다.
+const SYNC_MS = 15000;
+const SYNC_IDLE_MS = 20 * 60 * 1000;
+let lastSeen = "";   // 마지막으로 화면에 반영한 저장소 내용 (조 편성 + 탑승 장소)
+let lastData = "";   // 마지막으로 받은 저장소의 조 편성
+let stale = false;   // 관리자가 고치는 사이 저장소의 조 편성이 바뀌었는지
+let syncBusy = false;
+let lastTouch = Date.now();
+let navIdx = -1;     // 열려 있는 길안내 창의 차 번호 (-1 = 닫힘)
+function remember(res) {
+  lastData = JSON.stringify(res.data);
+  lastSeen = JSON.stringify([res.data, res.pickups]);
+}
+function typing() {
+  const a = document.activeElement;
+  return !!a && a.id !== "q" && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA");
+}
+function syncNow() {
+  if (syncBusy || !pagePw || !DATA || document.hidden || drag) return Promise.resolve();
+  syncBusy = true;
+  return loadAll(pagePw).then(function (res) {
+    const seen = JSON.stringify([res.data, res.pickups]);
+    if (seen === lastSeen) return;
+    if (typing() || drag) return; // 입력·끌기 중이면 이번에는 건너뛰고 다음 차례에 반영
+    const dataStr = JSON.stringify(res.data);
+    const openDriver = navIdx >= 0 && DATA.cars[navIdx] ? DATA.cars[navIdx].driver : "";
+    if (dataStr !== lastData && adminKey && dirty) {
+      // 관리자가 저장 안 한 변경을 들고 있으면 조 편성은 덮지 않는다 (탑승 장소만 받아 온다)
+      stale = true;
+      pickups = cleanPickups(res.pickups);
+      lastSeen = JSON.stringify([JSON.parse(lastData), res.pickups]);
+      renderCars();
+      adminState("다른 곳에서 조 편성이 바뀌었습니다. 저장하면 덮어쓸지 묻습니다. (저장 안 한 변경 " + dirty + "건)");
+    } else if (dataStr !== lastData) {
+      DATA = res.data;
+      pickups = cleanPickups(res.pickups);
+      remember(res);
+      redraw();
+      document.getElementById("verChip").textContent = DATA.version;
+      document.getElementById("timeNote").textContent = DATA.timeNote || "";
+    } else {
+      pickups = cleanPickups(res.pickups);
+      lastSeen = seen;
+      renderCars();
+      if (document.getElementById("q").value.trim()) onSearch();
+    }
+    // 길안내 창을 보고 있었으면 같은 운전자의 창을 새 내용으로 다시 연다
+    if (openDriver) {
+      const i = DATA.cars.findIndex(function (c) { return c.driver === openDriver; });
+      if (i >= 0) openNav(i); else closeNav();
+    }
+  }).catch(function () { /* 이번에 못 읽으면 다음 차례에 다시 */ }).then(function () { syncBusy = false; });
+}
+setInterval(function () { if (Date.now() - lastTouch < SYNC_IDLE_MS) syncNow(); }, SYNC_MS);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) syncNow(); });
+window.addEventListener("focus", function () { syncNow(); });
+["pointerdown", "keydown"].forEach(function (ev) {
+  document.addEventListener(ev, function () {
+    const wasIdle = Date.now() - lastTouch >= SYNC_IDLE_MS;
+    lastTouch = Date.now();
+    if (wasIdle) syncNow();
+  }, true);
+});
 // 화면 전체를 지금 자료로 다시 그린다
 function redraw() {
   ["stats", "solo", "self", "advance", "regional"].forEach(function (id) {
@@ -857,6 +944,7 @@ function render() {
 // ===== 지도 =====
 let map = null;
 let allBounds = null;
+let onlyCar = -1;         // 지도에 혼자 남겨 둔 차 번호 (-1 = 전부 보임)
 const carLayers = [];   // 차마다 { group, bounds }
 const soloMarkers = {}; // 이름 -> 표시
 
@@ -872,6 +960,7 @@ function tip(marker, text) {
   return marker;
 }
 function initMap() {
+  onlyCar = -1;
   if (typeof L === "undefined") {
     document.getElementById("map").textContent = "지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.";
     return;
@@ -900,7 +989,7 @@ function initMap() {
     const names = car.riders.map(function (r) { return nm(r[0]); }).join(", ");
     const m = tip(L.marker(car.pos, { icon: pin("drv", color, String(i + 1)), zIndexOffset: 500 }),
       (i + 1) + "번 " + nm(car.driver) + " (운전) · 동승: " + names).addTo(group);
-    m.on("click", function () { focusCar(i, false); openNav(i); });
+    m.on("click", function () { pickCar(i); });
     carLayers.push({ group: group, bounds: L.latLngBounds(path) });
     path.forEach(function (p) { pts.push(p); });
   });
@@ -911,13 +1000,42 @@ function initMap() {
 function clearHighlight() {
   document.querySelectorAll(".hl").forEach(function (e) { e.classList.remove("hl"); });
 }
-// 한 차만 골라 지도에서 크게 보여 준다. scrollToCard 가 true 면 카드로 내려간다.
+// 지도에 한 차만 남기기 / 전부 다시 보이기 (호텔 ★ 은 늘 보인다)
+function showOnly(idx) {
+  onlyCar = idx;
+  if (!map) return;
+  carLayers.forEach(function (c, i) {
+    if (i === idx) { if (!map.hasLayer(c.group)) c.group.addTo(map); }
+    else if (map.hasLayer(c.group)) map.removeLayer(c.group);
+  });
+  Object.keys(soloMarkers).forEach(function (k) { if (map.hasLayer(soloMarkers[k])) map.removeLayer(soloMarkers[k]); });
+}
+function showAllCars() {
+  onlyCar = -1;
+  if (!map) return;
+  carLayers.forEach(function (c) { if (!map.hasLayer(c.group)) c.group.addTo(map); });
+  Object.keys(soloMarkers).forEach(function (k) { if (!map.hasLayer(soloMarkers[k])) soloMarkers[k].addTo(map); });
+}
+// 한 차만 골라 지도에서 크게 보여 준다(다른 차 표시는 숨긴다). scrollToCard 가 true 면 카드로 내려간다.
 function focusCar(idx, scrollToCard) {
   clearHighlight();
   const card = document.getElementById("car-" + idx);
   card.classList.add("hl");
+  showOnly(idx);
   if (map) map.fitBounds(carLayers[idx].bounds, { padding: [40, 40] });
   if (scrollToCard) card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+// 차 번호·카드·지도 번호를 눌렀을 때: 처음 누르면 그 차만 지도에 남기고 길안내 창을 연다.
+// 이미 골라 둔 차를 다시 누르면 고른 것을 풀고 모든 차를 다시 보여 준다.
+function pickCar(idx) {
+  if (onlyCar === idx) {
+    clearHighlight();
+    showAllCars();
+    if (map) map.fitBounds(allBounds, { padding: [20, 20] });
+    return;
+  }
+  focusCar(idx, false);
+  openNav(idx);
 }
 
 // ===== 이름 찾기 =====
@@ -962,6 +1080,7 @@ function onSearch() {
   const box = document.getElementById("result");
   box.textContent = "";
   clearHighlight();
+  showAllCars();
   if (!q) return;
   const found = findPerson(q);
   if (!found.length) {
@@ -996,6 +1115,7 @@ function startWith(pw, fromMemory) {
   loadAll(pw).then(function (res) {
     DATA = res.data;
     pickups = cleanPickups(res.pickups);
+    remember(res);
     pagePw = pw;
     try { localStorage.setItem(PW_KEY, pw); } catch (e) { /* 기억 못 해도 그대로 쓴다 */ }
     gate.hidden = true;
@@ -1080,6 +1200,7 @@ document.getElementById("navBack").addEventListener("click", function (ev) { if 
 document.getElementById("q").addEventListener("input", onSearch);
 document.getElementById("showAll").addEventListener("click", function () {
   clearHighlight();
+  showAllCars();
   if (map) map.fitBounds(allBounds, { padding: [20, 20] });
 });
 </script>
