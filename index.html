@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>2027 워크숍 카풀 안내</title>
+<title>Kick-off 카풀</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root {
@@ -92,6 +92,37 @@
   .time { color: var(--muted); font-size: 13px; white-space: nowrap; }
   .time.set { color: var(--accent); font-weight: 700; }
   [hidden] { display: none !important; }
+  .num { cursor: pointer; }
+  #navBack, .nav-back {
+    position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 2000;
+    display: flex; align-items: flex-end; justify-content: center; padding: 12px;
+  }
+  #navBox, .nav-box { background: #fff; border-radius: 16px; padding: 18px; width: 100%; max-width: 460px; max-height: 85vh; overflow: auto; }
+  #navBox h3, .nav-box h3 { margin: 0 0 4px; font-size: 18px; color: var(--navy); }
+  #navBox p, .nav-box p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+  .nav-stop { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .nav-stop .who { font-weight: 700; }
+  .nav-stop .where { font-size: 13px; color: var(--muted); }
+  a.nav-go {
+    flex: none; background: var(--accent); color: #fff; font-weight: 800; text-decoration: none;
+    border-radius: 10px; padding: 10px 14px; font-size: 14px;
+  }
+  .nav-none { flex: none; font-size: 13px; color: #94A3B8; }
+  #adminBar {
+    position: sticky; top: 0; z-index: 1500; background: #7C2D12; color: #fff;
+    padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px;
+  }
+  #adminBar b { margin-right: auto; }
+  #adminBar button { border: 0; border-radius: 8px; padding: 7px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  #admSave { background: var(--accent); color: #fff; }
+  #admSave:disabled { opacity: .5; }
+  .move-sel { display: block; margin-top: 6px; width: 100%; max-width: 260px; padding: 7px; border: 1px solid #7C2D12; border-radius: 8px; font-size: 14px; background: #FFF7ED; }
+  .adm-link { background: none; border: 0; color: inherit; text-decoration: underline; font-size: inherit; cursor: pointer; padding: 0; }
+  .nav-edit { padding: 0 0 10px; }
+  .nav-edit input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+  .nav-msg { font-size: 13px; color: #B45309; margin-top: 4px; }
+  .nav-close { width: 100%; margin-top: 12px; padding: 11px; border: 1px solid var(--line); background: #fff; border-radius: 10px; font-size: 15px; cursor: pointer; }
+  @media (min-width: 700px) { #navBack, .nav-back { align-items: center; } }
   #gate { padding: 16px; }
   .gate { max-width: 420px; margin: 24px auto; }
   .gate label { font-weight: 700; display: block; margin-bottom: 6px; }
@@ -121,7 +152,7 @@
 <body>
 <header>
   <div class="wrap">
-    <h1>2027 워크숍 카풀 안내</h1>
+    <h1>Kick-off 카풀</h1>
     <div class="chips">
       <span class="chip accent">2027-01-14(목) 11:00까지 도착</span>
       <span class="chip">웨이브엠호텔 이스트</span>
@@ -131,6 +162,13 @@
     <a class="tmap" id="tmapGoal" href="#" hidden>티맵에서 호텔 찾기 (휴대폰)</a>
   </div>
 </header>
+
+<div id="adminBar" hidden>
+  <b id="admState">관리자 모드</b>
+  <button id="admSave" type="button" disabled>바뀐 내용 저장</button>
+  <button id="admUndo" type="button">되돌리기</button>
+  <button id="admExit" type="button">끝내기</button>
+</div>
 
 <div class="wrap" id="gate">
   <div class="card gate">
@@ -155,7 +193,7 @@
   <h2>지도로 보기 <button class="map-btn" id="showAll" type="button">전체 보기</button></h2>
   <div id="map"></div>
   <div class="map-help">
-    번호 동그라미 = 운전자, 같은 색 작은 동그라미 = 그 차 동승자, 회색 = 혼자 오는 차, 주황 ★ = 호텔.
+    <b>차 번호를 누르면 티맵 길안내를 고를 수 있습니다.</b> 번호 동그라미 = 운전자, 같은 색 작은 동그라미 = 그 차 동승자, 회색 = 혼자 오는 차, 주황 ★ = 호텔.
     위치는 집이 아니라 동네 수준의 대략 위치이고, 선은 실제 길이 아니라 순서만 보여 주는 직선입니다.
   </div>
 
@@ -176,10 +214,33 @@
   <div class="card" id="regional"></div>
 </main>
 
+<div id="navBack" hidden>
+  <div id="navBox" role="dialog" aria-modal="true">
+    <h3 id="navTitle"></h3>
+    <p>동승자는 자기 탑승 장소를 아래 칸에 넣고 저장해 주세요. 운전자는 가려는 곳의 "티맵 길안내"를 누르면 티맵 앱이 열립니다. (티맵이 깔린 휴대폰에서만 됩니다)</p>
+    <div id="navStops"></div>
+    <button class="nav-close" id="navClose" type="button">닫기</button>
+  </div>
+</div>
+
 <footer class="wrap">
   초안입니다. 조 편성과 시간은 바뀔 수 있습니다. 정확한 탑승 장소는 같은 차 직원끼리 정해 주세요.<br>
   이 안내는 AI 도움으로 작성되었습니다. 지도: © OpenStreetMap contributors
+  · <button class="adm-link" id="admOpen" type="button">관리자</button>
 </footer>
+
+<div id="admBack" class="nav-back" hidden>
+  <div class="nav-box" role="dialog" aria-modal="true">
+    <h3>관리자 확인</h3>
+    <p>조 편성을 고치려면 관리 열쇠가 필요합니다. 관리자만 쓰는 기능입니다.</p>
+    <div class="pickup-row">
+      <input id="admKey" type="password" autocomplete="off" aria-label="관리 열쇠">
+      <button class="save-btn" id="admGo" type="button">확인</button>
+    </div>
+    <div class="nav-msg" id="admMsg"></div>
+    <button class="nav-close" id="admCancel" type="button">닫기</button>
+  </div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -273,6 +334,8 @@ function carCard(car, idx) {
   const left = el("div");
   const num = el("span", "num", String(idx + 1));
   num.style.background = carColor(idx);
+  num.title = "누르면 티맵 길안내";
+  num.addEventListener("click", function (ev) { ev.stopPropagation(); openNav(idx); });
   left.appendChild(num);
   left.appendChild(el("span", "driver", car.driver));
   left.appendChild(el("span", "area", "  " + car.area + " 출발"));
@@ -302,6 +365,7 @@ function carCard(car, idx) {
     } else {
       name.appendChild(el("div", "place none", "탑승 장소 미입력"));
     }
+    if (adminKey) name.appendChild(moveSelect(r[0], car.driver));
     li.appendChild(name);
     li.appendChild(timeEl(r[2]));
     ul.appendChild(li);
@@ -317,6 +381,86 @@ function nameChip(name, sub) {
   return s;
 }
 
+// ===== 티맵 길안내 =====
+// 좌표를 아는 곳은 바로 길안내(route), 글자만 아는 곳은 티맵 검색(search)으로 연다.
+function tmapRoute(name, pos) {
+  return "tmap://route?goalname=" + encodeURIComponent(name) + "&goalx=" + pos[1] + "&goaly=" + pos[0];
+}
+function tmapSearch(text) {
+  return "tmap://search?name=" + encodeURIComponent(text);
+}
+// 동승자 한 사람의 탑승 장소로 가는 티맵 주소. 탑승 장소를 아직 안 넣었으면 null.
+function pickupLink(name) {
+  const place = pickups[name];
+  if (!place) return null;
+  const known = (DATA.pickupPos || {})[name]; // [위도, 경도, 그 좌표를 찾을 때의 글자]
+  if (known && known[2] === place) return tmapRoute(place, known);
+  return tmapSearch(place);
+}
+// 차 번호를 눌렀을 때: 이 차가 들르는 곳을 순서대로 보여 주고, 고른 곳으로 티맵을 연다
+function openNav(idx) {
+  const car = DATA.cars[idx];
+  document.getElementById("navTitle").textContent = (idx + 1) + "번 차 · " + car.driver + " 운전";
+  const box = document.getElementById("navStops");
+  box.textContent = "";
+  function row(who, where, href) {
+    const r = el("div", "nav-stop");
+    const left = el("div");
+    left.appendChild(el("div", "who", who));
+    left.appendChild(el("div", "where", where));
+    r.appendChild(left);
+    if (href) {
+      const a = el("a", "nav-go", "티맵 길안내");
+      a.href = href;
+      r.appendChild(a);
+    } else {
+      r.appendChild(el("span", "nav-none", "탑승 장소 미입력"));
+    }
+    box.appendChild(r);
+  }
+  // 동승자 줄 아래에 붙는 탑승 장소 입력 칸 (저장하면 이 창과 카드가 바로 바뀐다)
+  function editor(name) {
+    const wrap = el("div", "nav-edit");
+    const input = el("input");
+    input.type = "text";
+    input.maxLength = PLACE_MAX;
+    input.value = pickups[name] || "";
+    input.placeholder = name + " 탑승 장소 (예: ○○역 2번 출구)";
+    input.setAttribute("aria-label", name + " 탑승 장소");
+    const btn = el("button", "save-btn", pickups[name] ? "수정" : "저장");
+    btn.type = "button";
+    const msg = el("div", "nav-msg");
+    btn.addEventListener("click", function () {
+      const place = input.value.trim().slice(0, PLACE_MAX);
+      if (!place) { msg.textContent = "탑승 장소를 입력해 주세요."; return; }
+      btn.disabled = true;
+      savePickup(name, place).then(function () {
+        pickups[name] = place;
+        renderCars();
+        openNav(idx);
+      }).catch(function () {
+        msg.textContent = "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+        btn.disabled = false;
+      });
+    });
+    const line = el("div", "pickup-row");
+    line.appendChild(input);
+    line.appendChild(btn);
+    wrap.appendChild(line);
+    wrap.appendChild(msg);
+    box.appendChild(wrap);
+  }
+  car.riders.forEach(function (r, k) {
+    row((k + 1) + ". " + r[0] + " 태우기" + (r[2] ? " (" + r[2] + ")" : ""), pickups[r[0]] || r[1], pickupLink(r[0]));
+    editor(r[0]);
+  });
+  row((car.riders.length + 1) + ". 호텔 도착", DATA.goal.name, tmapRoute(DATA.goal.name, DATA.goal.pos));
+  document.getElementById("navBack").hidden = false;
+}
+function closeNav() {
+  document.getElementById("navBack").hidden = true;
+}
+
 // 차 카드만 다시 그린다 (탑승 장소가 바뀔 때마다 부른다)
 function renderCars() {
   const carsBox = document.getElementById("cars");
@@ -324,10 +468,151 @@ function renderCars() {
   DATA.cars.forEach(function (car, i) { carsBox.appendChild(carCard(car, i)); });
 }
 
+// ===== 관리자: 조 편성 고치기 =====
+// 관리 열쇠는 저장소가 확인한다 (이 파일에는 없다). 맞는 열쇠를 넣은 기기에서만 고칠 수 있다.
+const ADMIN_KEY_STORE = "carpool_admin";
+const MAX_RIDERS = 2;
+let adminKey = "";
+let dirty = 0; // 아직 저장 안 한 변경 수
+
+function adminPost(key, body) {
+  body.admin_key = key;
+  return fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(body)
+  }).then(function (r) {
+    if (!r.ok) throw new Error("network");
+    return r.json();
+  }).then(function (res) {
+    if (!res || !res.ok) throw new Error((res && res.error) || "unknown");
+    return res;
+  });
+}
+function adminState(text) {
+  document.getElementById("admState").textContent = text || ("관리자 모드" + (dirty ? " · 저장 안 한 변경 " + dirty + "건" : ""));
+  document.getElementById("admSave").disabled = !dirty;
+}
+// 열쇠가 맞는지 저장소에 물어보고, 맞으면 관리자 모드를 켠다
+function enterAdmin(key) {
+  return adminPost(key, { action: "dump" }).then(function () {
+    adminKey = key;
+    try { localStorage.setItem(ADMIN_KEY_STORE, key); } catch (e) { /* 기억 못 해도 그대로 쓴다 */ }
+    document.getElementById("adminBar").hidden = false;
+    adminState();
+    redraw();
+  });
+}
+function exitAdmin() {
+  adminKey = "";
+  dirty = 0;
+  try { localStorage.removeItem(ADMIN_KEY_STORE); } catch (e) { /* 무시 */ }
+  document.getElementById("adminBar").hidden = true;
+  return reloadData();
+}
+// 저장소 자료를 다시 받아 화면을 새로 그린다 (저장 안 한 변경은 버린다)
+function reloadData() {
+  return loadAll(pagePw).then(function (res) {
+    DATA = res.data;
+    pickups = res.pickups || {};
+    dirty = 0;
+    if (adminKey) adminState();
+    redraw();
+  });
+}
+// 동승자 이름 아래에 붙는 "다른 차로 옮기기" 고르기 칸
+function moveSelect(name, fromDriver) {
+  const sel = el("select", "move-sel");
+  sel.setAttribute("aria-label", name + " 다른 차로 옮기기");
+  sel.appendChild(new Option("다른 차로 옮기기…", ""));
+  DATA.cars.forEach(function (c, i) {
+    if (c.driver !== fromDriver && c.riders.length < MAX_RIDERS) {
+      sel.appendChild(new Option((i + 1) + "번 " + c.driver + " 차 (" + c.area + ", 동승 " + c.riders.length + "명)", c.driver));
+    }
+  });
+  DATA.solo.forEach(function (s) {
+    sel.appendChild(new Option(s[0] + " 차 (" + s[1] + ", 지금 혼자 옴)", s[0]));
+  });
+  sel.addEventListener("click", function (ev) { ev.stopPropagation(); });
+  sel.addEventListener("change", function () {
+    if (sel.value) { moveRider(name, sel.value); }
+  });
+  return sel;
+}
+function routeText(car) {
+  return car.riders.map(function (r) { return String(r[1]).split(" → ").pop(); }).join(" → ") + " → 호텔";
+}
+// 차 한 대의 시각을 지운다 (사람이 바뀌면 다시 계산해야 하므로)
+function clearTimes(car) {
+  car.depart = "";
+  car.riders.forEach(function (r) { r[2] = ""; });
+  car.route = routeText(car);
+}
+// 동승자 한 명을 다른 운전자 차로 옮긴다 (화면에서만, 저장은 따로)
+function moveRider(name, toDriver) {
+  const from = DATA.cars.filter(function (c) { return c.riders.some(function (r) { return r[0] === name; }); })[0];
+  if (!from || from.driver === toDriver) return;
+  const row = from.riders.filter(function (r) { return r[0] === name; })[0];
+  let to = DATA.cars.filter(function (c) { return c.driver === toDriver; })[0];
+  if (to && to.riders.length >= MAX_RIDERS) return;
+  if (!to) {
+    // 혼자 오던 차가 동승 차가 된다
+    const s = DATA.solo.filter(function (x) { return x[0] === toDriver; })[0];
+    if (!s) return;
+    DATA.solo = DATA.solo.filter(function (x) { return x[0] !== toDriver; });
+    to = { driver: s[0], area: s[1], pos: s[2], depart: "", route: "", riders: [] };
+    DATA.cars.push(to);
+  }
+  from.riders = from.riders.filter(function (r) { return r[0] !== name; });
+  to.riders.push(row);
+  // 그 사람에 대한 메모(합류 장소 등)는 사람을 따라간다
+  if (from.note && from.note.indexOf(name) >= 0) { to.note = from.note; delete from.note; }
+  clearTimes(to);
+  if (from.riders.length) {
+    clearTimes(from);
+  } else {
+    // 태울 사람이 없어진 차는 혼자 오는 차가 된다
+    DATA.cars = DATA.cars.filter(function (c) { return c !== from; });
+    DATA.solo.push([from.driver, from.area, from.pos, ""]);
+  }
+  dirty++;
+  adminState();
+  redraw();
+}
+function saveEdits() {
+  const now = new Date();
+  DATA.version = "관리자 수정 " + (now.getMonth() + 1) + "/" + now.getDate() + " " +
+    String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  adminState("저장하는 중입니다…");
+  document.getElementById("admSave").disabled = true;
+  return adminPost(adminKey, { action: "set_data", data: DATA }).then(function () {
+    dirty = 0;
+    adminState("저장했습니다. 바뀐 차의 시각은 다시 계산해야 합니다.");
+    document.getElementById("verChip").textContent = DATA.version;
+  }).catch(function () {
+    adminState("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요. (변경 " + dirty + "건은 화면에 남아 있습니다)");
+    document.getElementById("admSave").disabled = false;
+  });
+}
+// 화면 전체를 지금 자료로 다시 그린다
+function redraw() {
+  ["stats", "solo", "self", "advance", "regional"].forEach(function (id) {
+    document.getElementById(id).textContent = "";
+  });
+  render();
+  if (map) { map.remove(); map = null; }
+  carLayers.length = 0;
+  Object.keys(soloMarkers).forEach(function (k) { delete soloMarkers[k]; });
+  initMap();
+  closeNav();
+  onSearch();
+}
+
 function render() {
   document.getElementById("verChip").textContent = DATA.version;
-  // 티맵 앱의 검색 화면을 호텔 주소로 연다 (티맵이 깔린 휴대폰에서만 동작)
-  document.getElementById("tmapGoal").href = "tmap://search?name=" + encodeURIComponent(DATA.goal.addr);
+  // 티맵 앱에서 호텔까지 길안내를 바로 잡는다 (티맵이 깔린 휴대폰에서만 동작)
+  document.getElementById("tmapGoal").href = tmapRoute(DATA.goal.name, DATA.goal.pos);
+  document.getElementById("tmapGoal").textContent = "티맵으로 호텔 길안내 (휴대폰)";
 
   const riderCount = DATA.cars.reduce(function (a, c) { return a + c.riders.length; }, 0);
   const regionalCount = DATA.regional.reduce(function (a, g) { return a + g[1].length; }, 0);
@@ -415,7 +700,7 @@ function initMap() {
     const names = car.riders.map(function (r) { return r[0]; }).join(", ");
     const m = tip(L.marker(car.pos, { icon: pin("drv", color, String(i + 1)), zIndexOffset: 500 }),
       (i + 1) + "번 " + car.driver + " (운전) · 동승: " + names).addTo(group);
-    m.on("click", function () { focusCar(i, true); });
+    m.on("click", function () { focusCar(i, false); openNav(i); });
     carLayers.push({ group: group, bounds: L.latLngBounds(path) });
     path.forEach(function (p) { pts.push(p); });
   });
@@ -518,6 +803,18 @@ function startWith(pw, fromMemory) {
     document.getElementById("tmapGoal").hidden = false;
     render();
     initMap();
+    // 이 기기에서 관리자 확인을 한 적이 있으면 (또는 관리자 링크로 들어왔으면) 관리자 모드를 켠다
+    let key = "";
+    const m = /^#admin=(.+)$/.exec(location.hash);
+    if (m) {
+      key = decodeURIComponent(m[1]);
+      history.replaceState(null, "", location.pathname + location.search); // 주소에서 열쇠를 지운다
+    } else {
+      try { key = localStorage.getItem(ADMIN_KEY_STORE) || ""; } catch (e) { /* 무시 */ }
+    }
+    if (key) enterAdmin(key).catch(function () {
+      try { localStorage.removeItem(ADMIN_KEY_STORE); } catch (e) { /* 무시 */ }
+    });
   }).catch(function (err) {
     if (err.message === "bad_password") {
       try { localStorage.removeItem(PW_KEY); } catch (e) { /* 무시 */ }
@@ -540,6 +837,46 @@ gatePw.addEventListener("keydown", function (ev) { if (ev.key === "Enter") gateB
   if (remembered) startWith(remembered, true);
 })();
 
+// 관리자 단추들
+(function () {
+  const back = document.getElementById("admBack");
+  const keyBox = document.getElementById("admKey");
+  const msg = document.getElementById("admMsg");
+  const go = document.getElementById("admGo");
+  document.getElementById("admOpen").addEventListener("click", function () {
+    if (!DATA || adminKey) return;
+    keyBox.value = "";
+    msg.textContent = "";
+    back.hidden = false;
+    keyBox.focus();
+  });
+  document.getElementById("admCancel").addEventListener("click", function () { back.hidden = true; });
+  go.addEventListener("click", function () {
+    const key = keyBox.value.trim();
+    if (key.length < 20) { msg.textContent = "관리 열쇠가 맞지 않습니다."; return; }
+    go.disabled = true;
+    msg.textContent = "확인하는 중입니다…";
+    enterAdmin(key).then(function () {
+      back.hidden = true;
+    }).catch(function (err) {
+      msg.textContent = err.message === "bad_admin_key" ? "관리 열쇠가 맞지 않습니다." : "확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+    }).then(function () { go.disabled = false; });
+  });
+  keyBox.addEventListener("keydown", function (ev) { if (ev.key === "Enter") go.click(); });
+  document.getElementById("admSave").addEventListener("click", saveEdits);
+  document.getElementById("admUndo").addEventListener("click", function () {
+    if (dirty && !confirm("저장 안 한 변경 " + dirty + "건을 버리고 저장된 편성으로 되돌릴까요?")) return;
+    reloadData();
+  });
+  document.getElementById("admExit").addEventListener("click", function () {
+    if (dirty && !confirm("저장 안 한 변경 " + dirty + "건이 있습니다. 버리고 끝낼까요?")) return;
+    exitAdmin();
+  });
+  window.addEventListener("beforeunload", function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ""; } });
+})();
+
+document.getElementById("navClose").addEventListener("click", closeNav);
+document.getElementById("navBack").addEventListener("click", function (ev) { if (ev.target === this) closeNav(); });
 document.getElementById("q").addEventListener("input", onSearch);
 document.getElementById("showAll").addEventListener("click", function () {
   clearHighlight();
