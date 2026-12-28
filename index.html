@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>2027 워크숍 카풀 안내</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --navy: #0A2540;
+    --accent: #EA7600;
+    --bg: #F8FAFC;
+    --card: #FFFFFF;
+    --line: #E2E8F0;
+    --text: #0F172A;
+    --muted: #64748B;
+    --blue: #3B82F6;
+    --green: #10B981;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    line-height: 1.5;
+  }
+  header { background: var(--navy); color: #fff; padding: 22px 16px 26px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { margin: 0 0 10px; font-size: 22px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-size: 13px; background: rgba(255,255,255,.14); color: #fff;
+  }
+  .chip.accent { background: var(--accent); font-weight: 700; }
+  a.tmap {
+    display: inline-block; margin-top: 12px; padding: 9px 14px; border-radius: 10px;
+    background: #fff; color: var(--navy); font-weight: 800; font-size: 14px; text-decoration: none;
+  }
+  main { padding: 16px; }
+  h2 { font-size: 17px; margin: 26px 0 10px; color: var(--navy); }
+  h2 small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.05);
+  }
+  .search { margin-top: -18px; }
+  .search label { font-weight: 700; display: block; margin-bottom: 6px; }
+  .search input {
+    width: 100%; padding: 12px 14px; font-size: 17px;
+    border: 2px solid var(--line); border-radius: 10px; outline: none;
+  }
+  .search input:focus { border-color: var(--accent); }
+  #result { margin-top: 12px; }
+  .mine { border-left: 5px solid var(--accent); padding: 10px 12px; background: #FFF7ED; border-radius: 8px; margin-top: 8px; }
+  .mine b { font-size: 17px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+  .stat { text-align: center; padding: 10px 4px; }
+  .stat .n { font-size: 22px; font-weight: 800; color: var(--navy); }
+  .stat .l { font-size: 12px; color: var(--muted); }
+  #map { height: 520px; border-radius: 12px; border: 1px solid var(--line); z-index: 0; }
+  .map-help { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .map-btn {
+    border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 10px;
+    font-size: 13px; cursor: pointer; margin-left: 8px; color: var(--navy);
+  }
+  .pin {
+    border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(15,23,42,.35);
+    color: #fff; font-size: 11px; font-weight: 800; text-align: center;
+  }
+  .pin.drv { width: 26px; height: 26px; line-height: 22px; }
+  .pin.rdr { width: 16px; height: 16px; }
+  .pin.solo { width: 14px; height: 14px; background: #94A3B8; }
+  .pin.goal { width: 34px; height: 34px; line-height: 30px; background: var(--accent); font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+  .car { cursor: pointer; }
+  .car-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .num {
+    display: inline-block; width: 24px; height: 24px; line-height: 24px; border-radius: 50%;
+    color: #fff; font-size: 12px; font-weight: 800; text-align: center; margin-right: 6px;
+  }
+  .driver { font-size: 17px; font-weight: 800; color: var(--navy); }
+  .area { color: var(--muted); font-size: 13px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; color: #fff; background: var(--blue); white-space: nowrap; }
+  ul.riders { list-style: none; margin: 10px 0 0; padding: 0; }
+  ul.riders li {
+    display: flex; justify-content: space-between; gap: 8px;
+    padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px;
+  }
+  .time { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .time.set { color: var(--accent); font-weight: 700; }
+  [hidden] { display: none !important; }
+  #gate { padding: 16px; }
+  .gate { max-width: 420px; margin: 24px auto; }
+  .gate label { font-weight: 700; display: block; margin-bottom: 6px; }
+  .gate .area { margin-top: 8px; }
+  .place { font-size: 13px; color: var(--navy); margin-top: 2px; }
+  .place.none { color: #94A3B8; }
+  a.tmap-s { color: var(--accent); font-weight: 700; white-space: nowrap; }
+  .pickup { margin-top: 10px; }
+  .pickup label { font-size: 13px; font-weight: 700; display: block; margin-bottom: 4px; }
+  .pickup-row { display: flex; gap: 6px; }
+  .pickup-row input { flex: 1; min-width: 0; padding: 9px 10px; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; }
+  .save-btn { border: 0; background: var(--accent); color: #fff; font-weight: 800; border-radius: 8px; padding: 0 16px; font-size: 15px; cursor: pointer; }
+  .save-btn:disabled { opacity: .5; }
+  .route { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .note { margin-top: 8px; font-size: 13px; color: #9A3412; background: #FFF7ED; border-radius: 6px; padding: 6px 8px; }
+  .names { display: flex; flex-wrap: wrap; gap: 6px; }
+  .name { background: #F1F5F9; border-radius: 8px; padding: 5px 10px; font-size: 14px; }
+  .name small { color: var(--muted); }
+  .hl { outline: 3px solid var(--accent); }
+  footer { color: var(--muted); font-size: 12px; padding: 20px 16px 40px; }
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    #map { height: 420px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>2027 워크숍 카풀 안내</h1>
+    <div class="chips">
+      <span class="chip accent">2027-01-14(목) 11:00까지 도착</span>
+      <span class="chip">웨이브엠호텔 이스트</span>
+      <span class="chip">경기 시흥시 거북섬로 130</span>
+      <span class="chip" id="verChip"></span>
+    </div>
+    <a class="tmap" id="tmapGoal" href="#" hidden>티맵에서 호텔 찾기 (휴대폰)</a>
+  </div>
+</header>
+
+<div class="wrap" id="gate">
+  <div class="card gate">
+    <label for="gatePw">비밀번호</label>
+    <div class="pickup-row">
+      <input id="gatePw" type="password" autocomplete="off">
+      <button class="save-btn" id="gateBtn" type="button">열기</button>
+    </div>
+    <div class="area" id="gateMsg">공지에서 안내받은 비밀번호를 입력해 주세요.</div>
+  </div>
+</div>
+
+<main class="wrap" id="app" hidden>
+  <div class="card search">
+    <label for="q">내 이름으로 찾기</label>
+    <input id="q" type="text" placeholder="예: 홍길동" autocomplete="off">
+    <div id="result"></div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <h2>지도로 보기 <button class="map-btn" id="showAll" type="button">전체 보기</button></h2>
+  <div id="map"></div>
+  <div class="map-help">
+    번호 동그라미 = 운전자, 같은 색 작은 동그라미 = 그 차 동승자, 회색 = 혼자 오는 차, 주황 ★ = 호텔.
+    위치는 집이 아니라 동네 수준의 대략 위치이고, 선은 실제 길이 아니라 순서만 보여 주는 직선입니다.
+  </div>
+
+  <h2>함께 타는 차 <small>한 차에 운전자 포함 3명(동승자 최대 2명) · 카드를 누르면 지도에서 보입니다</small></h2>
+  <div class="map-help" id="timeNote" style="margin:0 0 8px"></div>
+  <div class="grid" id="cars"></div>
+
+  <h2>혼자 오는 회사 차량</h2>
+  <div class="card"><div class="names" id="solo"></div></div>
+
+  <h2>개별 이동 <small>카풀 제외</small></h2>
+  <div class="card"><div class="names" id="self"></div></div>
+
+  <h2>선발대 <small>먼저 이동, 카풀 제외</small></h2>
+  <div class="card"><div class="names" id="advance"></div></div>
+
+  <h2>지방 직원 <small>이동 방식은 추후 결정</small></h2>
+  <div class="card" id="regional"></div>
+</main>
+
+<footer class="wrap">
+  초안입니다. 조 편성과 시간은 바뀔 수 있습니다. 정확한 탑승 장소는 같은 차 직원끼리 정해 주세요.<br>
+  이 안내는 AI 도움으로 작성되었습니다. 지도: © OpenStreetMap contributors
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// 조 편성 자료는 비밀번호 확인 뒤 서버에서 받아 온다 (이 파일에는 이름이 없다)
+let DATA = null;
+const NO_TIME = "시간 계산 전";
+
+// ===== 탑승 장소 저장 =====
+// 조 편성 자료와 탑승 장소는 구글 Apps Script 저장소에 있다.
+// 비밀번호는 저장소가 확인한다 (이 파일에는 비밀번호도 이름도 없다).
+const API_URL = "https://script.google.com/macros/s/AKfycbx91ra8e4ZLAvFdOGbUcTfC_gLpGdkDV-txuz0YXNhP6TIT-xpJCOqBJTbGR8XZWosE/exec";
+const PLACE_MAX = 60;
+const PW_KEY = "carpool_pw";
+let pickups = {}; // 이름 -> 탑승 장소
+let pagePw = "";  // 확인된 비밀번호 (이 기기에만 기억)
+
+// 저장소를 부른다. 실패하면 error 에 이유 코드가 담긴 Error 를 던진다.
+function callApi(params) {
+  const qs = Object.keys(params).map(function (k) {
+    return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
+  }).join("&");
+  return fetch(API_URL + "?" + qs).then(function (r) {
+    if (!r.ok) throw new Error("network");
+    return r.json();
+  }).then(function (res) {
+    if (!res || !res.ok) throw new Error((res && res.error) || "unknown");
+    return res;
+  });
+}
+function loadAll(pw) {
+  return callApi({ action: "data", pw: pw });
+}
+function savePickup(name, place) {
+  return callApi({ action: "save", pw: pagePw, name: name, place: place });
+}
+// 검색 결과 아래에 붙는 "내 탑승 장소" 입력 칸
+function pickupForm(name) {
+  const box = el("div", "pickup");
+  const label = el("label", "", "내 탑승 장소 (예: 성복역 2번 출구, ○○아파트 정문)");
+  const input = el("input");
+  input.type = "text";
+  input.maxLength = PLACE_MAX;
+  input.value = pickups[name] || "";
+  input.id = "pickupInput";
+  label.htmlFor = input.id;
+  const btn = el("button", "save-btn", "저장");
+  btn.type = "button";
+  const msg = el("div", "area");
+  btn.addEventListener("click", function () {
+    const place = input.value.trim().slice(0, PLACE_MAX);
+    if (!place) { msg.textContent = "탑승 장소를 입력해 주세요."; return; }
+    btn.disabled = true;
+    savePickup(name, place).then(function () {
+      pickups[name] = place;
+      renderCars();
+      msg.textContent = "저장했습니다. 같은 차 직원들에게도 보입니다.";
+    }).catch(function () {
+      msg.textContent = "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+    }).then(function () { btn.disabled = false; });
+  });
+  box.appendChild(label);
+  const row = el("div", "pickup-row");
+  row.appendChild(input);
+  row.appendChild(btn);
+  box.appendChild(row);
+  box.appendChild(msg);
+  return box;
+}
+
+// 차마다 구분되는 색 (지도와 카드가 같은 색을 쓴다)
+function carColor(i) {
+  const hue = Math.round((i * 360) / DATA.cars.length);
+  return "hsl(" + hue + ", 70%, " + (i % 2 ? 38 : 46) + "%)";
+}
+
+// ===== 화면 그리기 (글자는 textContent 로만 넣는다) =====
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function timeEl(t) {
+  return el("span", t ? "time set" : "time", t || NO_TIME);
+}
+function carCard(car, idx) {
+  const card = el("div", "card car");
+  card.id = "car-" + idx;
+  card.addEventListener("click", function () { focusCar(idx, false); });
+  const head = el("div", "car-head");
+  const left = el("div");
+  const num = el("span", "num", String(idx + 1));
+  num.style.background = carColor(idx);
+  left.appendChild(num);
+  left.appendChild(el("span", "driver", car.driver));
+  left.appendChild(el("span", "area", "  " + car.area + " 출발"));
+  head.appendChild(left);
+  head.appendChild(el("span", "badge", "동승 " + car.riders.length + "명"));
+  card.appendChild(head);
+
+  const ul = el("ul", "riders");
+  const first = el("li");
+  first.appendChild(el("span", "", "운전자 출발"));
+  first.appendChild(timeEl(car.depart));
+  ul.appendChild(first);
+  car.riders.forEach(function (r) {
+    const li = el("li");
+    const name = el("span");
+    name.appendChild(el("b", "", r[0]));
+    name.appendChild(el("span", "area", "  " + r[1]));
+    // 본인이 입력한 탑승 장소 (있으면 티맵 단추도 같이)
+    const place = pickups[r[0]];
+    if (place) {
+      const pl = el("div", "place", "탑승 장소: " + place + " ");
+      const a = el("a", "tmap-s", "티맵으로 열기");
+      a.href = "tmap://search?name=" + encodeURIComponent(place);
+      a.addEventListener("click", function (ev) { ev.stopPropagation(); });
+      pl.appendChild(a);
+      name.appendChild(pl);
+    } else {
+      name.appendChild(el("div", "place none", "탑승 장소 미입력"));
+    }
+    li.appendChild(name);
+    li.appendChild(timeEl(r[2]));
+    ul.appendChild(li);
+  });
+  card.appendChild(ul);
+  card.appendChild(el("div", "route", "가는 길: " + car.route));
+  if (car.note) card.appendChild(el("div", "note", car.note));
+  return card;
+}
+function nameChip(name, sub) {
+  const s = el("span", "name", name);
+  if (sub) { s.appendChild(el("small", "", "  " + sub)); }
+  return s;
+}
+
+// 차 카드만 다시 그린다 (탑승 장소가 바뀔 때마다 부른다)
+function renderCars() {
+  const carsBox = document.getElementById("cars");
+  carsBox.textContent = "";
+  DATA.cars.forEach(function (car, i) { carsBox.appendChild(carCard(car, i)); });
+}
+
+function render() {
+  document.getElementById("verChip").textContent = DATA.version;
+  // 티맵 앱의 검색 화면을 호텔 주소로 연다 (티맵이 깔린 휴대폰에서만 동작)
+  document.getElementById("tmapGoal").href = "tmap://search?name=" + encodeURIComponent(DATA.goal.addr);
+
+  const riderCount = DATA.cars.reduce(function (a, c) { return a + c.riders.length; }, 0);
+  const regionalCount = DATA.regional.reduce(function (a, g) { return a + g[1].length; }, 0);
+  const stats = [
+    [DATA.cars.length + "대", "함께 타는 차"],
+    [riderCount + "명", "동승자"],
+    [DATA.solo.length + "대", "혼자 오는 차"],
+    [regionalCount + "명", "지방 직원"]
+  ];
+  const statsBox = document.getElementById("stats");
+  stats.forEach(function (s) {
+    const c = el("div", "card stat");
+    c.appendChild(el("div", "n", s[0]));
+    c.appendChild(el("div", "l", s[1]));
+    statsBox.appendChild(c);
+  });
+
+  renderCars();
+
+  const soloBox = document.getElementById("solo");
+  DATA.solo.forEach(function (s) { soloBox.appendChild(nameChip(s[0], s[1] + (s[3] ? " · 출발 " + s[3] : ""))); });
+  document.getElementById("timeNote").textContent = DATA.timeNote || "";
+
+  const selfBox = document.getElementById("self");
+  DATA.self.forEach(function (n) { selfBox.appendChild(nameChip(n)); });
+
+  const advBox = document.getElementById("advance");
+  DATA.advance.forEach(function (n) { advBox.appendChild(nameChip(n)); });
+
+  const regBox = document.getElementById("regional");
+  DATA.regional.forEach(function (g) {
+    const row = el("div");
+    row.style.marginBottom = "10px";
+    row.appendChild(el("div", "area", g[0] + " (" + g[1].length + "명)"));
+    const names = el("div", "names");
+    g[1].forEach(function (n) { names.appendChild(nameChip(n)); });
+    row.appendChild(names);
+    regBox.appendChild(row);
+  });
+}
+
+// ===== 지도 =====
+let map = null;
+let allBounds = null;
+const carLayers = [];   // 차마다 { group, bounds }
+const soloMarkers = {}; // 이름 -> 표시
+
+function pin(cls, color, text) {
+  const d = el("div", "pin " + cls, text || "");
+  if (color) d.style.background = color;
+  const size = cls === "drv" ? 26 : cls === "goal" ? 34 : cls === "rdr" ? 16 : 14;
+  return L.divIcon({ html: d.outerHTML, className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+}
+function tip(marker, text) {
+  // 이름표는 글자로만 넣는다
+  marker.bindTooltip(el("span", "", text), { direction: "top" });
+  return marker;
+}
+function initMap() {
+  if (typeof L === "undefined") {
+    document.getElementById("map").textContent = "지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.";
+    return;
+  }
+  map = L.map("map", { scrollWheelZoom: false });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "&copy; OpenStreetMap"
+  }).addTo(map);
+
+  const pts = [DATA.goal.pos];
+  tip(L.marker(DATA.goal.pos, { icon: pin("goal", null, "★"), zIndexOffset: 1000 }), DATA.goal.name + " (도착지)").addTo(map);
+
+  DATA.solo.forEach(function (s) {
+    soloMarkers[s[0]] = tip(L.marker(s[2], { icon: pin("solo") }), s[0] + " (혼자 이동, " + s[1] + ")").addTo(map);
+    pts.push(s[2]);
+  });
+
+  DATA.cars.forEach(function (car, i) {
+    const color = carColor(i);
+    const group = L.layerGroup().addTo(map);
+    const path = [car.pos].concat(car.riders.map(function (r) { return r[3]; }), [DATA.goal.pos]);
+    L.polyline(path, { color: color, weight: 3, opacity: 0.75, dashArray: "6 6" }).addTo(group);
+    car.riders.forEach(function (r) {
+      tip(L.marker(r[3], { icon: pin("rdr", color) }), r[0] + " → " + car.driver + " 차 (" + r[1] + ")").addTo(group);
+    });
+    const names = car.riders.map(function (r) { return r[0]; }).join(", ");
+    const m = tip(L.marker(car.pos, { icon: pin("drv", color, String(i + 1)), zIndexOffset: 500 }),
+      (i + 1) + "번 " + car.driver + " (운전) · 동승: " + names).addTo(group);
+    m.on("click", function () { focusCar(i, true); });
+    carLayers.push({ group: group, bounds: L.latLngBounds(path) });
+    path.forEach(function (p) { pts.push(p); });
+  });
+
+  allBounds = L.latLngBounds(pts);
+  map.fitBounds(allBounds, { padding: [20, 20] });
+}
+function clearHighlight() {
+  document.querySelectorAll(".hl").forEach(function (e) { e.classList.remove("hl"); });
+}
+// 한 차만 골라 지도에서 크게 보여 준다. scrollToCard 가 true 면 카드로 내려간다.
+function focusCar(idx, scrollToCard) {
+  clearHighlight();
+  const card = document.getElementById("car-" + idx);
+  card.classList.add("hl");
+  if (map) map.fitBounds(carLayers[idx].bounds, { padding: [40, 40] });
+  if (scrollToCard) card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// ===== 이름 찾기 =====
+function findPerson(q) {
+  const out = [];
+  DATA.cars.forEach(function (car, i) {
+    if (car.driver.indexOf(q) >= 0) {
+      const names = car.riders.map(function (r) { return r[0]; }).join(", ");
+      out.push({ title: car.driver + " (운전, " + (i + 1) + "번 차)",
+        body: "출발 시각: " + (car.depart || NO_TIME) + " / 태울 사람: " + names + " / 가는 길: " + car.route, car: i });
+    }
+    car.riders.forEach(function (r) {
+      if (r[0].indexOf(q) >= 0) {
+        const others = car.riders.filter(function (x) { return x[0] !== r[0]; }).map(function (x) { return x[0]; });
+        out.push({
+          title: r[0] + " → " + car.driver + " 차 (" + (i + 1) + "번)",
+          body: "탑승 지역: " + r[1] + " / 탑승 시각: " + (r[2] || NO_TIME) +
+                (others.length ? " / 같이 타는 사람: " + others.join(", ") : ""),
+          car: i, rider: r[0]
+        });
+      }
+    });
+  });
+  DATA.solo.forEach(function (s) {
+    if (s[0].indexOf(q) >= 0) out.push({ title: s[0], body: "회사 차량으로 혼자 이동 (" + s[1] + ")" + (s[3] ? " / 출발 시각: " + s[3] : ""), solo: s[0] });
+  });
+  DATA.self.forEach(function (n) {
+    if (n.indexOf(q) >= 0) out.push({ title: n, body: "개별 이동: 카풀 제외" });
+  });
+  DATA.advance.forEach(function (n) {
+    if (n.indexOf(q) >= 0) out.push({ title: n, body: "선발대: 먼저 이동, 카풀 제외" });
+  });
+  DATA.regional.forEach(function (g) {
+    g[1].forEach(function (n) {
+      if (n.indexOf(q) >= 0) out.push({ title: n, body: "지방 직원 (" + g[0] + "): 이동 방식은 추후 결정" });
+    });
+  });
+  return out;
+}
+function onSearch() {
+  const q = document.getElementById("q").value.trim();
+  const box = document.getElementById("result");
+  box.textContent = "";
+  clearHighlight();
+  if (!q) return;
+  const found = findPerson(q);
+  if (!found.length) {
+    box.appendChild(el("div", "area", "찾는 이름이 없습니다."));
+    return;
+  }
+  found.forEach(function (f) {
+    const m = el("div", "mine");
+    m.appendChild(el("b", "", f.title));
+    m.appendChild(el("div", "", f.body));
+    // 동승자 한 사람만 찾았을 때 탑승 장소 입력 칸을 보여 준다
+    if (f.rider && found.length === 1) m.appendChild(pickupForm(f.rider));
+    box.appendChild(m);
+  });
+  // 한 사람만 찾았을 때는 지도도 그 사람 쪽으로 옮긴다
+  if (found.length === 1) {
+    if (found[0].car !== undefined) focusCar(found[0].car, false);
+    else if (found[0].solo && map) { map.setView(soloMarkers[found[0].solo].getLatLng(), 12); soloMarkers[found[0].solo].openTooltip(); }
+  }
+}
+
+// ===== 시작: 비밀번호 확인 → 자료 받기 → 화면 그리기 =====
+const gate = document.getElementById("gate");
+const gateMsg = document.getElementById("gateMsg");
+const gatePw = document.getElementById("gatePw");
+const gateBtn = document.getElementById("gateBtn");
+
+function startWith(pw, fromMemory) {
+  if (!API_URL) { gateMsg.textContent = "아직 저장소와 연결되지 않았습니다."; return; }
+  gateBtn.disabled = true;
+  gateMsg.textContent = "불러오는 중입니다. 몇 초 걸릴 수 있습니다.";
+  loadAll(pw).then(function (res) {
+    DATA = res.data;
+    pickups = res.pickups || {};
+    pagePw = pw;
+    try { localStorage.setItem(PW_KEY, pw); } catch (e) { /* 기억 못 해도 그대로 쓴다 */ }
+    gate.hidden = true;
+    document.getElementById("app").hidden = false;
+    document.getElementById("tmapGoal").hidden = false;
+    render();
+    initMap();
+  }).catch(function (err) {
+    if (err.message === "bad_password") {
+      try { localStorage.removeItem(PW_KEY); } catch (e) { /* 무시 */ }
+      gateMsg.textContent = fromMemory ? "비밀번호를 입력해 주세요." : "비밀번호가 맞지 않습니다.";
+    } else if (err.message === "not_ready") {
+      gateMsg.textContent = "아직 준비 중입니다. 잠시 뒤 다시 열어 주세요.";
+    } else {
+      gateMsg.textContent = "불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.";
+    }
+  }).then(function () { gateBtn.disabled = false; });
+}
+gateBtn.addEventListener("click", function () {
+  if (!gatePw.value) { gateMsg.textContent = "비밀번호를 입력해 주세요."; return; }
+  startWith(gatePw.value, false);
+});
+gatePw.addEventListener("keydown", function (ev) { if (ev.key === "Enter") gateBtn.click(); });
+(function () {
+  let remembered = "";
+  try { remembered = localStorage.getItem(PW_KEY) || ""; } catch (e) { /* 무시 */ }
+  if (remembered) startWith(remembered, true);
+})();
+
+document.getElementById("q").addEventListener("input", onSearch);
+document.getElementById("showAll").addEventListener("click", function () {
+  clearHighlight();
+  if (map) map.fitBounds(allBounds, { padding: [20, 20] });
+});
+</script>
+</body>
+</html>
