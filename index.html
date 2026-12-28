@@ -120,6 +120,13 @@
   #adminBar button { border: 0; border-radius: 8px; padding: 7px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
   #admSave { background: var(--accent); color: #fff; }
   #admSave:disabled { opacity: .5; }
+  .drag-h { display: inline-block; margin-top: 6px; padding: 6px 10px; border: 1px dashed #7C2D12; border-radius: 8px; font-size: 13px; color: #7C2D12; background: #FFF7ED; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  b.drag-name { display: inline-block; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-bottom: 2px dashed #EA7600; }
+  .drag-ghost { position: fixed; z-index: 3000; pointer-events: none; transform: translate(-50%, -130%); background: #0A2540; color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.3); font-size: 15px; white-space: nowrap; }
+  body.dragging { user-select: none; -webkit-user-select: none; }
+  body.dragging .drop-can { outline: 2px dashed #EA7600; outline-offset: 2px; }
+  body.dragging .drop-no { opacity: .45; }
+  body.dragging .drop-on { outline: 3px solid #EA7600; background: #FFF7ED; }
   .move-sel { display: block; margin-top: 6px; width: 100%; max-width: 260px; padding: 7px; border: 1px solid #7C2D12; border-radius: 8px; font-size: 14px; background: #FFF7ED; }
   .adm-link { background: none; border: 0; color: inherit; text-decoration: underline; font-size: inherit; cursor: pointer; padding: 0; }
   .nav-edit { padding: 0 0 10px; }
@@ -210,8 +217,8 @@
   <h2>혼자 오는 회사 차량</h2>
   <div class="card"><div class="names" id="solo"></div></div>
 
-  <h2>개별 이동 <small>카풀 제외</small></h2>
-  <div class="card"><div class="names" id="self"></div></div>
+  <h2 id="selfHead">개별 이동 <small>카풀 제외</small></h2>
+  <div class="card" id="selfCard"><div class="names" id="self"></div></div>
 
   <h2>선발대 <small>먼저 이동, 카풀 제외</small></h2>
   <div class="card"><div class="names" id="advance"></div></div>
@@ -381,9 +388,10 @@ function timeEl(t) {
 function carCard(car, idx) {
   const card = el("div", "card car");
   card.id = "car-" + idx;
+  card.setAttribute("data-drop", car.driver);
   // 카드 어디를 눌러도 지도에서 그 차를 보여 주고, 탑승 장소 입력·티맵 길안내 창을 연다
   card.style.cursor = "pointer";
-  card.addEventListener("click", function () { focusCar(idx, false); openNav(idx); });
+  card.addEventListener("click", function () { if (dragJust) return; focusCar(idx, false); openNav(idx); });
   const head = el("div", "car-head");
   const left = el("div");
   const num = el("span", "num", String(idx + 1));
@@ -405,7 +413,9 @@ function carCard(car, idx) {
   car.riders.forEach(function (r) {
     const li = el("li");
     const name = el("span");
-    name.appendChild(el("b", "", nm(r[0])));
+    const nameB = el("b", "", nm(r[0]));
+    if (adminKey) { nameB.className = "drag-name"; makeDraggable(nameB, r[0], car.driver); }
+    name.appendChild(nameB);
     name.appendChild(el("span", "area", "  " + r[1]));
     // 본인이 입력한 탑승 장소 (있으면 티맵 단추도 같이)
     const place = pickups[r[0]];
@@ -419,7 +429,12 @@ function carCard(car, idx) {
     } else {
       name.appendChild(el("div", "place none", "탑승 장소 미입력"));
     }
-    if (adminKey) name.appendChild(moveSelect(r[0], car.driver));
+    if (adminKey) {
+      const h = el("span", "drag-h", "⠿ 끌어서 다른 차로 옮기기");
+      makeDraggable(h, r[0], car.driver);
+      name.appendChild(el("div", "", "")).appendChild(h);
+      name.appendChild(moveSelect(r[0], car.driver));
+    }
     li.appendChild(name);
     li.appendChild(timeEl(r[2]));
     ul.appendChild(li);
@@ -444,21 +459,27 @@ function tmapSearch(text) {
   return "tmap://search?name=" + encodeURIComponent(text);
 }
 // 한 차의 전체 경로: 동승자 탑승지를 경유지로, 호텔을 목적지로 넣은 티맵 주소.
-// 티맵은 휴대폰 종류에 따라 받는 이름이 달라서(goal… / rGo…) 두 가지를 함께 넣는다. 경유지는 rV1, rV2.
-// 탑승 장소의 정확한 좌표를 모르면 동네 수준의 대략 위치를 쓴다.
+// 티맵 앱이 받는 형식(티맵 SDK 와 같은 이름): 아이폰은 via1name/via1x/via1y, via2…(2곳까지),
+// 안드로이드는 같은 주소의 vialist(JSON). x = 경도, y = 위도. 한 주소에 둘 다 넣는다.
+// (예전의 rV1Name/rV1X 형식은 아이폰에서 경유지가 빠졌다 — 실측 2026-12-28)
 function tmapFullRoute(car) {
-  const g = DATA.goal;
-  const parts = [
-    "goalname=" + encodeURIComponent(g.name), "goalx=" + g.pos[1], "goaly=" + g.pos[0],
-    "rGoName=" + encodeURIComponent(g.name), "rGoX=" + g.pos[1], "rGoY=" + g.pos[0]
-  ];
-  car.riders.slice(0, 2).forEach(function (r, k) {
+  const g = DATA.goal, e = encodeURIComponent;
+  function f(v) { return (+v).toFixed(6); }
+  const vias = car.riders.slice(0, 2).map(function (r) {
     const p = stopPos(r);
-    parts.push("rV" + (k + 1) + "Name=" + encodeURIComponent(pickups[r[0]] || (r[1] + " (" + r[0] + ")")));
-    parts.push("rV" + (k + 1) + "X=" + p.pos[1]);
-    parts.push("rV" + (k + 1) + "Y=" + p.pos[0]);
+    return { name: pickups[r[0]] || (r[1] + " (" + r[0] + ")"), lat: p.pos[0], lon: p.pos[1] };
   });
-  return "tmap://route?" + parts.join("&");
+  let u = "tmap://route?goalname=" + e(g.name) + "&goalx=" + f(g.pos[1]) + "&goaly=" + f(g.pos[0]);
+  vias.forEach(function (v, i) {
+    u += "&via" + (i + 1) + "name=" + e(v.name) + "&via" + (i + 1) + "x=" + f(v.lon) + "&via" + (i + 1) + "y=" + f(v.lat);
+  });
+  if (vias.length) {
+    u += "&vialist=" + e(JSON.stringify(vias.map(function (v) {
+      return { pkey: "", poiId: "", navSeq: "", poiName: v.name, navX: f(v.lon), navY: f(v.lat),
+               centerX: f(v.lon), centerY: f(v.lat), address: "", rpFlag: 0 };
+    })));
+  }
+  return u;
 }
 // 동승자 한 사람의 탑승 위치. exact 가 false 면 동네 수준의 대략 위치다.
 function stopPos(r) {
@@ -529,15 +550,16 @@ function openNav(idx) {
     wrap.appendChild(msg);
     box.appendChild(wrap);
   }
-  // 맨 위: 경유지까지 한 번에 넣는 단추 (운전자용)
+  // 맨 위: 운전자용 단추. 탑승 장소를 경유지로, 호텔을 최종 목적지로 넣어 티맵을 한 번에 연다.
   if (car.riders.length) {
     const all = el("a", "nav-all", "전체 경로 티맵 길안내 (경유지 " + car.riders.length + "곳 → 호텔)");
     all.href = tmapFullRoute(car);
     box.appendChild(all);
     const rough = car.riders.filter(function (r) { return !stopPos(r).exact; }).map(function (r) { return r[0]; });
     if (rough.length) {
-      box.appendChild(el("div", "nav-msg nav-rough", rough.join(", ") + ": 정확한 탑승 위치를 몰라 동네 근처로 잡힙니다. 출발 전에 탑승 장소를 확인해 주세요."));
+      box.appendChild(el("div", "nav-msg nav-rough", rough.join(", ") + ": 탑승 장소의 정확한 위치가 아직 확인되지 않아 경유지가 동네 근처로 잡힙니다. 출발 전에 아래 줄의 \"티맵 길안내\"로 장소를 확인해 주세요."));
     }
+    box.appendChild(el("div", "nav-msg", "경유지가 안 잡히는 휴대폰에서는 아래 줄의 \"티맵 길안내\"를 차례로 눌러 주세요."));
   }
   car.riders.forEach(function (r, k) {
     row((k + 1) + ". " + nm(r[0]) + (r[2] ? " (" + r[2] + ")" : ""), pickups[r[0]] || r[1], pickupLink(r[0]));
@@ -627,6 +649,88 @@ function moveSelect(name, fromDriver) {
     if (sel.value) { moveRider(name, sel.value); }
   });
   return sel;
+}
+// ===== 관리자: 이름을 끌어서 다른 차로 옮기기 (마우스·손가락 모두) =====
+let drag = null;       // 지금 끌고 있는 것
+let dragJust = false;  // 방금 끌기를 끝냈는지 (끝난 직후의 '누름'이 카드 창을 열지 않게)
+function canDrop(toDriver) {
+  if (!drag || toDriver === drag.from) return false;
+  const car = DATA.cars.filter(function (c) { return c.driver === toDriver; })[0];
+  if (car) return car.riders.length < MAX_RIDERS;
+  return DATA.solo.some(function (s) { return s[0] === toDriver; });
+}
+function dragOver(x, y) {
+  const e = document.elementFromPoint(x, y);
+  const t = e && e.closest ? e.closest("[data-drop]") : null;
+  const ok = t && canDrop(t.getAttribute("data-drop")) ? t : null;
+  if (drag.over !== ok) {
+    if (drag.over) drag.over.classList.remove("drop-on");
+    if (ok) ok.classList.add("drop-on");
+    drag.over = ok;
+  }
+}
+function dragStart(name, fromDriver, x, y) {
+  const ghost = el("div", "drag-ghost", nm(name));
+  document.body.appendChild(ghost);
+  drag = { name: name, from: fromDriver, ghost: ghost, over: null, x: x, y: y, timer: 0 };
+  document.body.classList.add("dragging");
+  document.querySelectorAll("[data-drop]").forEach(function (t) {
+    t.classList.add(canDrop(t.getAttribute("data-drop")) ? "drop-can" : "drop-no");
+  });
+  // 화면 위·아래 끝에 가까이 끌면 저절로 넘어간다 (휴대폰에서 먼 차로 옮길 때)
+  drag.timer = setInterval(function () {
+    if (!drag) return;
+    const edge = 90, h = window.innerHeight;
+    if (drag.y < edge) window.scrollBy(0, -16);
+    else if (drag.y > h - edge) window.scrollBy(0, 16);
+    else return;
+    dragOver(drag.x, drag.y);
+  }, 30);
+  dragMove(x, y);
+}
+function dragMove(x, y) {
+  drag.x = x; drag.y = y;
+  drag.ghost.style.left = x + "px";
+  drag.ghost.style.top = y + "px";
+  dragOver(x, y);
+}
+function dragEnd(drop) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  clearInterval(d.timer);
+  d.ghost.remove();
+  document.body.classList.remove("dragging");
+  document.querySelectorAll(".drop-can, .drop-no, .drop-on").forEach(function (t) { t.classList.remove("drop-can", "drop-no", "drop-on"); });
+  dragJust = true;
+  setTimeout(function () { dragJust = false; }, 400);
+  if (drop && d.over) moveRider(d.name, d.over.getAttribute("data-drop"));
+}
+// 이 글자(이름·끌기 손잡이)를 누른 채 움직이면 끌기가 시작된다
+function makeDraggable(node, name, fromDriver) {
+  let start = null;
+  node.addEventListener("pointerdown", function (ev) {
+    if (ev.button) return;
+    ev.preventDefault();
+    start = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
+    try { node.setPointerCapture(ev.pointerId); } catch (e) { /* 일부 브라우저 */ }
+  });
+  node.addEventListener("pointermove", function (ev) {
+    if (!start || ev.pointerId !== start.id) return;
+    if (!drag) {
+      if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) < 8) return;
+      dragStart(name, fromDriver, ev.clientX, ev.clientY);
+    } else {
+      dragMove(ev.clientX, ev.clientY);
+    }
+  });
+  node.addEventListener("pointerup", function (ev) {
+    if (!start || ev.pointerId !== start.id) return;
+    start = null;
+    if (drag) dragEnd(true);
+  });
+  node.addEventListener("pointercancel", function () { start = null; dragEnd(false); });
+  node.addEventListener("click", function (ev) { if (dragJust || node.classList.contains("drag-h")) ev.stopPropagation(); });
 }
 function routeText(car) {
   return car.riders.map(function (r) { return String(r[1]).split(" → ").pop(); }).join(" → ") + " → 호텔";
@@ -722,11 +826,18 @@ function render() {
   renderCars();
 
   const soloBox = document.getElementById("solo");
-  DATA.solo.forEach(function (s) { soloBox.appendChild(nameChip(s[0], s[1] + (s[3] ? " · 출발 " + s[3] : ""))); });
+  DATA.solo.forEach(function (s) {
+    const chip = nameChip(s[0], s[1] + (s[3] ? " · 출발 " + s[3] : ""));
+    chip.setAttribute("data-drop", s[0]); // 관리자가 동승자를 끌어다 놓을 수 있는 곳
+    soloBox.appendChild(chip);
+  });
   document.getElementById("timeNote").textContent = DATA.timeNote || "";
 
   const selfBox = document.getElementById("self");
   DATA.self.forEach(function (n) { selfBox.appendChild(nameChip(n)); });
+  // 개별 이동하는 사람이 없으면 그 구역을 통째로 숨긴다
+  document.getElementById("selfHead").hidden = !DATA.self.length;
+  document.getElementById("selfCard").hidden = !DATA.self.length;
 
   const advBox = document.getElementById("advance");
   DATA.advance.forEach(function (n) { advBox.appendChild(nameChip(n)); });
