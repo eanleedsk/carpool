@@ -368,6 +368,13 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
+// 영어 이름: DATA.eng = { "한글 이름": "English" } 가 있으면 이름 옆에 붙여 보여 준다
+function nm(n) { const e = (DATA && DATA.eng || {})[n]; return e ? n + " (" + e + ")" : n; }
+function hit(n, q) {
+  if (n.indexOf(q) >= 0) return true;
+  const e = (DATA && DATA.eng || {})[n];
+  return !!e && q.length >= 2 && e.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+}
 function timeEl(t) {
   return el("span", t ? "time set" : "time", t || NO_TIME);
 }
@@ -384,7 +391,7 @@ function carCard(car, idx) {
   num.title = "누르면 티맵 길안내";
   num.addEventListener("click", function (ev) { ev.stopPropagation(); openNav(idx); });
   left.appendChild(num);
-  left.appendChild(el("span", "driver", car.driver));
+  left.appendChild(el("span", "driver", nm(car.driver)));
   left.appendChild(el("span", "area", "  " + car.area + " 출발"));
   head.appendChild(left);
   head.appendChild(el("span", "badge", "동승 " + car.riders.length + "명"));
@@ -398,7 +405,7 @@ function carCard(car, idx) {
   car.riders.forEach(function (r) {
     const li = el("li");
     const name = el("span");
-    name.appendChild(el("b", "", r[0]));
+    name.appendChild(el("b", "", nm(r[0])));
     name.appendChild(el("span", "area", "  " + r[1]));
     // 본인이 입력한 탑승 장소 (있으면 티맵 단추도 같이)
     const place = pickups[r[0]];
@@ -423,7 +430,7 @@ function carCard(car, idx) {
   return card;
 }
 function nameChip(name, sub) {
-  const s = el("span", "name", name);
+  const s = el("span", "name", nm(name));
   if (sub) { s.appendChild(el("small", "", "  " + sub)); }
   return s;
 }
@@ -471,7 +478,7 @@ function pickupLink(name) {
 // 차 번호를 눌렀을 때: 이 차가 들르는 곳을 순서대로 보여 주고, 고른 곳으로 티맵을 연다
 function openNav(idx) {
   const car = DATA.cars[idx];
-  document.getElementById("navTitle").textContent = (idx + 1) + "번 차 · " + car.driver + " 운전";
+  document.getElementById("navTitle").textContent = (idx + 1) + "번 차 · " + nm(car.driver) + " 운전";
   const box = document.getElementById("navStops");
   box.textContent = "";
   function row(who, where, href) {
@@ -533,7 +540,7 @@ function openNav(idx) {
     }
   }
   car.riders.forEach(function (r, k) {
-    row((k + 1) + ". " + r[0] + (r[2] ? " (" + r[2] + ")" : ""), pickups[r[0]] || r[1], pickupLink(r[0]));
+    row((k + 1) + ". " + nm(r[0]) + (r[2] ? " (" + r[2] + ")" : ""), pickups[r[0]] || r[1], pickupLink(r[0]));
     editor(r[0]);
   });
   row((car.riders.length + 1) + ". 호텔 도착", DATA.goal.name, tmapRoute(DATA.goal.name, DATA.goal.pos));
@@ -609,11 +616,11 @@ function moveSelect(name, fromDriver) {
   sel.appendChild(new Option("다른 차로 옮기기…", ""));
   DATA.cars.forEach(function (c, i) {
     if (c.driver !== fromDriver && c.riders.length < MAX_RIDERS) {
-      sel.appendChild(new Option((i + 1) + "번 " + c.driver + " 차 (" + c.area + ", 동승 " + c.riders.length + "명)", c.driver));
+      sel.appendChild(new Option((i + 1) + "번 " + nm(c.driver) + " 차 (" + c.area + ", 동승 " + c.riders.length + "명)", c.driver));
     }
   });
   DATA.solo.forEach(function (s) {
-    sel.appendChild(new Option(s[0] + " 차 (" + s[1] + ", 지금 혼자 옴)", s[0]));
+    sel.appendChild(new Option(nm(s[0]) + " 차 (" + s[1] + ", 지금 혼자 옴)", s[0]));
   });
   sel.addEventListener("click", function (ev) { ev.stopPropagation(); });
   sel.addEventListener("change", function () {
@@ -767,7 +774,7 @@ function initMap() {
   tip(L.marker(DATA.goal.pos, { icon: pin("goal", null, "★"), zIndexOffset: 1000 }), DATA.goal.name + " (도착지)").addTo(map);
 
   DATA.solo.forEach(function (s) {
-    soloMarkers[s[0]] = tip(L.marker(s[2], { icon: pin("solo") }), s[0] + " (혼자 이동, " + s[1] + ")").addTo(map);
+    soloMarkers[s[0]] = tip(L.marker(s[2], { icon: pin("solo") }), nm(s[0]) + " (혼자 이동, " + s[1] + ")").addTo(map);
     pts.push(s[2]);
   });
 
@@ -777,11 +784,11 @@ function initMap() {
     const path = [car.pos].concat(car.riders.map(function (r) { return r[3]; }), [DATA.goal.pos]);
     L.polyline(path, { color: color, weight: 3, opacity: 0.75, dashArray: "6 6" }).addTo(group);
     car.riders.forEach(function (r) {
-      tip(L.marker(r[3], { icon: pin("rdr", color) }), r[0] + " → " + car.driver + " 차 (" + r[1] + ")").addTo(group);
+      tip(L.marker(r[3], { icon: pin("rdr", color) }), nm(r[0]) + " → " + nm(car.driver) + " 차 (" + r[1] + ")").addTo(group);
     });
-    const names = car.riders.map(function (r) { return r[0]; }).join(", ");
+    const names = car.riders.map(function (r) { return nm(r[0]); }).join(", ");
     const m = tip(L.marker(car.pos, { icon: pin("drv", color, String(i + 1)), zIndexOffset: 500 }),
-      (i + 1) + "번 " + car.driver + " (운전) · 동승: " + names).addTo(group);
+      (i + 1) + "번 " + nm(car.driver) + " (운전) · 동승: " + names).addTo(group);
     m.on("click", function () { focusCar(i, false); openNav(i); });
     carLayers.push({ group: group, bounds: L.latLngBounds(path) });
     path.forEach(function (p) { pts.push(p); });
@@ -806,16 +813,16 @@ function focusCar(idx, scrollToCard) {
 function findPerson(q) {
   const out = [];
   DATA.cars.forEach(function (car, i) {
-    if (car.driver.indexOf(q) >= 0) {
-      const names = car.riders.map(function (r) { return r[0]; }).join(", ");
-      out.push({ title: car.driver + " (운전, " + (i + 1) + "번 차)",
+    if (hit(car.driver, q)) {
+      const names = car.riders.map(function (r) { return nm(r[0]); }).join(", ");
+      out.push({ title: nm(car.driver) + " (운전, " + (i + 1) + "번 차)",
         body: "출발 시각: " + (car.depart || NO_TIME) + " / 태울 사람: " + names + " / 가는 길: " + car.route, car: i });
     }
     car.riders.forEach(function (r) {
-      if (r[0].indexOf(q) >= 0) {
-        const others = car.riders.filter(function (x) { return x[0] !== r[0]; }).map(function (x) { return x[0]; });
+      if (hit(r[0], q)) {
+        const others = car.riders.filter(function (x) { return x[0] !== r[0]; }).map(function (x) { return nm(x[0]); });
         out.push({
-          title: r[0] + " → " + car.driver + " 차 (" + (i + 1) + "번)",
+          title: nm(r[0]) + " → " + nm(car.driver) + " 차 (" + (i + 1) + "번)",
           body: "탑승 지역: " + r[1] + " / 탑승 시각: " + (r[2] || NO_TIME) +
                 (others.length ? " / 같이 타는 사람: " + others.join(", ") : ""),
           car: i, rider: r[0]
@@ -824,17 +831,17 @@ function findPerson(q) {
     });
   });
   DATA.solo.forEach(function (s) {
-    if (s[0].indexOf(q) >= 0) out.push({ title: s[0], body: "회사 차량으로 혼자 이동 (" + s[1] + ")" + (s[3] ? " / 출발 시각: " + s[3] : ""), solo: s[0] });
+    if (hit(s[0], q)) out.push({ title: nm(s[0]), body: "회사 차량으로 혼자 이동 (" + s[1] + ")" + (s[3] ? " / 출발 시각: " + s[3] : ""), solo: s[0] });
   });
   DATA.self.forEach(function (n) {
-    if (n.indexOf(q) >= 0) out.push({ title: n, body: "개별 이동: 카풀 제외" });
+    if (hit(n, q)) out.push({ title: nm(n), body: "개별 이동: 카풀 제외" });
   });
   DATA.advance.forEach(function (n) {
-    if (n.indexOf(q) >= 0) out.push({ title: n, body: "선발대: 먼저 이동, 카풀 제외" });
+    if (hit(n, q)) out.push({ title: nm(n), body: "선발대: 먼저 이동, 카풀 제외" });
   });
   DATA.regional.forEach(function (g) {
     g[1].forEach(function (n) {
-      if (n.indexOf(q) >= 0) out.push({ title: n, body: "지방 직원 (" + g[0] + "): 이동 방식은 추후 결정" });
+      if (hit(n, q)) out.push({ title: nm(n), body: "지방 직원 (" + g[0] + "): 이동 방식은 추후 결정" });
     });
   });
   return out;
