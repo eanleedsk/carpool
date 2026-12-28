@@ -107,6 +107,10 @@
     flex: none; background: var(--accent); color: #fff; font-weight: 800; text-decoration: none;
     border-radius: 10px; padding: 10px 14px; font-size: 14px;
   }
+  a.nav-all {
+    display: block; text-align: center; background: var(--navy); color: #fff; font-weight: 800; text-decoration: none;
+    border-radius: 12px; padding: 13px 12px; font-size: 15px; margin-bottom: 6px;
+  }
   .nav-none { flex: none; font-size: 13px; color: #94A3B8; }
   #adminBar {
     position: sticky; top: 0; z-index: 1500; background: #7C2D12; color: #fff;
@@ -391,6 +395,30 @@ function tmapRoute(name, pos) {
 function tmapSearch(text) {
   return "tmap://search?name=" + encodeURIComponent(text);
 }
+// 한 차의 전체 경로: 동승자 탑승지를 경유지로, 호텔을 목적지로 넣은 티맵 주소.
+// 티맵은 휴대폰 종류에 따라 받는 이름이 달라서(goal… / rGo…) 두 가지를 함께 넣는다. 경유지는 rV1, rV2.
+// 탑승 장소의 정확한 좌표를 모르면 동네 수준의 대략 위치를 쓴다.
+function tmapFullRoute(car) {
+  const g = DATA.goal;
+  const parts = [
+    "goalname=" + encodeURIComponent(g.name), "goalx=" + g.pos[1], "goaly=" + g.pos[0],
+    "rGoName=" + encodeURIComponent(g.name), "rGoX=" + g.pos[1], "rGoY=" + g.pos[0]
+  ];
+  car.riders.slice(0, 2).forEach(function (r, k) {
+    const p = stopPos(r);
+    parts.push("rV" + (k + 1) + "Name=" + encodeURIComponent(pickups[r[0]] || (r[1] + " (" + r[0] + ")")));
+    parts.push("rV" + (k + 1) + "X=" + p.pos[1]);
+    parts.push("rV" + (k + 1) + "Y=" + p.pos[0]);
+  });
+  return "tmap://route?" + parts.join("&");
+}
+// 동승자 한 사람의 탑승 위치. exact 가 false 면 동네 수준의 대략 위치다.
+function stopPos(r) {
+  const place = pickups[r[0]];
+  const known = (DATA.pickupPos || {})[r[0]];
+  if (place && known && known[2] === place) return { pos: known, exact: true };
+  return { pos: r[3], exact: false };
+}
 // 동승자 한 사람의 탑승 장소로 가는 티맵 주소. 탑승 장소를 아직 안 넣었으면 null.
 function pickupLink(name) {
   const place = pickups[name];
@@ -452,8 +480,18 @@ function openNav(idx) {
     wrap.appendChild(msg);
     box.appendChild(wrap);
   }
+  // 맨 위: 경유지까지 한 번에 넣는 단추 (운전자용)
+  if (car.riders.length) {
+    const all = el("a", "nav-all", "전체 경로 티맵 길안내 (경유지 " + car.riders.length + "곳 → 호텔)");
+    all.href = tmapFullRoute(car);
+    box.appendChild(all);
+    const rough = car.riders.filter(function (r) { return !stopPos(r).exact; }).map(function (r) { return r[0]; });
+    if (rough.length) {
+      box.appendChild(el("div", "nav-msg nav-rough", rough.join(", ") + ": 정확한 탑승 위치를 몰라 동네 근처로 잡힙니다. 출발 전에 탑승 장소를 확인해 주세요."));
+    }
+  }
   car.riders.forEach(function (r, k) {
-    row((k + 1) + ". " + r[0] + " 태우기" + (r[2] ? " (" + r[2] + ")" : ""), pickups[r[0]] || r[1], pickupLink(r[0]));
+    row((k + 1) + ". " + r[0] + (r[2] ? " (" + r[2] + ")" : ""), pickups[r[0]] || r[1], pickupLink(r[0]));
     editor(r[0]);
   });
   row((car.riders.length + 1) + ". 호텔 도착", DATA.goal.name, tmapRoute(DATA.goal.name, DATA.goal.pos));
