@@ -197,7 +197,7 @@
     위치는 집이 아니라 동네 수준의 대략 위치이고, 선은 실제 길이 아니라 순서만 보여 주는 직선입니다.
   </div>
 
-  <h2>함께 타는 차 <small>한 차에 운전자 포함 3명(동승자 최대 2명) · 카드를 누르면 지도에서 보입니다</small></h2>
+  <h2>함께 타는 차 <small>한 차에 운전자 포함 3명(동승자 최대 2명) · 카드를 누르면 탑승 장소 입력과 티맵 길안내가 열립니다</small></h2>
   <div class="map-help" id="timeNote" style="margin:0 0 8px"></div>
   <div class="grid" id="cars"></div>
 
@@ -329,7 +329,9 @@ function timeEl(t) {
 function carCard(car, idx) {
   const card = el("div", "card car");
   card.id = "car-" + idx;
-  card.addEventListener("click", function () { focusCar(idx, false); });
+  // 카드 어디를 눌러도 지도에서 그 차를 보여 주고, 탑승 장소 입력·티맵 길안내 창을 연다
+  card.style.cursor = "pointer";
+  card.addEventListener("click", function () { focusCar(idx, false); openNav(idx); });
   const head = el("div", "car-head");
   const left = el("div");
   const num = el("span", "num", String(idx + 1));
