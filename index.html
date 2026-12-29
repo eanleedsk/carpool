@@ -149,6 +149,7 @@
   .save-btn:disabled { opacity: .5; }
   .del-btn { border: 1px solid #DC2626; background: #fff; color: #DC2626; font-weight: 700; border-radius: 8px; padding: 0 12px; font-size: 14px; cursor: pointer; }
   .del-btn:disabled { opacity: .5; }
+  .plate { color: var(--navy, #0A2540); letter-spacing: .5px; }
   .route { margin-top: 8px; font-size: 13px; color: var(--muted); }
   .note { margin-top: 8px; font-size: 13px; color: #9A3412; background: #FFF7ED; border-radius: 6px; padding: 6px 8px; }
   .names { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -267,7 +268,12 @@ const NO_TIME = "시간 계산 전";
 const API_URL = "https://script.google.com/macros/s/AKfycbx91ra8e4ZLAvFdOGbUcTfC_gLpGdkDV-txuz0YXNhP6TIT-xpJCOqBJTbGR8XZWosE/exec";
 const PLACE_MAX = 60;
 const PW_KEY = "carpool_pw";
-let pickups = {}; // 이름 -> 탑승 장소
+let pickups = {}; // 이름 -> 탑승 장소 ("차량:운전자" -> 차량번호 도 같이 들어 있다)
+// 차량번호: 탑승 장소와 같은 저장 칸을 쓴다. 저장소가 받을 준비가 됐을 때만(canPlate) 입력 칸을 보여 준다.
+const PLATE_MAX = 12;
+let canPlate = false;
+function plateKey(driver) { return "차량:" + driver; }
+function plateOf(driver) { return pickups[plateKey(driver)] || ""; }
 let pagePw = "";  // 확인된 비밀번호 (이 기기에만 기억)
 
 // 저장소를 부른다. 실패하면 error 에 이유 코드가 담긴 Error 를 던진다.
@@ -280,6 +286,7 @@ function callApi(params) {
     return r.json();
   }).then(function (res) {
     if (!res || !res.ok) throw new Error((res && res.error) || "unknown");
+    if (res.cap) canPlate = res.cap.indexOf("plate") >= 0;
     return res;
   });
 }
@@ -410,6 +417,17 @@ function carCard(car, idx) {
   first.appendChild(el("span", "", "운전자 출발"));
   first.appendChild(timeEl(car.depart));
   ul.appendChild(first);
+  if (plateOf(car.driver)) {
+    const pl = el("li");
+    pl.appendChild(el("span", "", "차량번호"));
+    pl.appendChild(el("b", "plate", plateOf(car.driver)));
+    ul.appendChild(pl);
+  } else if (canPlate) {
+    const pl = el("li");
+    pl.appendChild(el("span", "", "차량번호"));
+    pl.appendChild(el("span", "place none", "미입력"));
+    ul.appendChild(pl);
+  }
   car.riders.forEach(function (r) {
     const li = el("li");
     const name = el("span");
@@ -547,6 +565,52 @@ function openNav(idx) {
     line.appendChild(input);
     line.appendChild(btn);
     line.appendChild(deleteButton(name, msg, function () { openNav(idx); }));
+    wrap.appendChild(line);
+    wrap.appendChild(msg);
+    box.appendChild(wrap);
+  }
+  // 차량번호 입력 칸 (운전자가 넣는다. 동승자가 차를 찾을 때 본다)
+  if (canPlate || plateOf(car.driver)) {
+    const key = plateKey(car.driver);
+    const wrap = el("div", "nav-edit");
+    wrap.appendChild(el("div", "who", "차량번호" + (plateOf(car.driver) ? ": " + plateOf(car.driver) : "")));
+    const input = el("input");
+    input.type = "text";
+    input.maxLength = PLATE_MAX;
+    input.value = plateOf(car.driver);
+    input.placeholder = "차량번호 (예: 12가 3456)";
+    input.setAttribute("aria-label", car.driver + " 차량번호");
+    const btn = el("button", "save-btn", plateOf(car.driver) ? "수정" : "저장");
+    btn.type = "button";
+    const msg = el("div", "nav-msg");
+    btn.addEventListener("click", function () {
+      const plate = input.value.trim().slice(0, PLATE_MAX);
+      if (!plate || plate === NO_PLACE) { msg.textContent = "차량번호를 입력해 주세요."; return; }
+      btn.disabled = true;
+      savePickup(key, plate).then(function () {
+        pickups[key] = plate;
+        renderCars();
+        openNav(idx);
+      }).catch(function () {
+        msg.textContent = "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+        btn.disabled = false;
+      });
+    });
+    const del = el("button", "del-btn", "지우기");
+    del.type = "button";
+    del.hidden = !plateOf(car.driver);
+    del.addEventListener("click", function () {
+      if (!confirm("차량번호를 지울까요?")) return;
+      del.disabled = true;
+      deletePickup(key).then(function () { renderCars(); openNav(idx); }).catch(function () {
+        msg.textContent = "지우지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+        del.disabled = false;
+      });
+    });
+    const line = el("div", "pickup-row");
+    line.appendChild(input);
+    line.appendChild(btn);
+    line.appendChild(del);
     wrap.appendChild(line);
     wrap.appendChild(msg);
     box.appendChild(wrap);
