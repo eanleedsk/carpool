@@ -807,6 +807,7 @@ function routeText(car) {
 }
 // 차 한 대의 시각을 지운다 (사람이 바뀌면 다시 계산해야 하므로)
 function clearTimes(car) {
+  delete car.path; // 사람이 바뀌면 도로 경로 선도 맞지 않으므로 지운다 (다시 계산 전에는 곧은 점선)
   car.depart = "";
   car.riders.forEach(function (r) { r[2] = ""; });
   car.route = routeText(car);
@@ -1009,7 +1010,33 @@ function render() {
 let map = null;
 let allBounds = null;
 let onlyCar = -1;         // 지도에 혼자 남겨 둔 차 번호 (-1 = 전부 보임)
-const carLayers = [];   // 차마다 { group, bounds }
+const carLayers = [];   // 차마다 { group, bounds, dash(곧은 점선), road(도로 경로 선, 없으면 null) }
+// 자료에 줄여 적힌 경로 선(구글 폴리라인 방식, 소수 5자리)을 [위도, 경도] 목록으로 푼다
+function decodePath(str) {
+  const out = [];
+  if (!str) return out;
+  let i = 0, lat = 0, lon = 0;
+  while (i < str.length) {
+    for (let k = 0; k < 2; k++) {
+      let shift = 0, result = 0, b;
+      do {
+        b = str.charCodeAt(i++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && i < str.length);
+      const d = (result & 1) ? ~(result >> 1) : (result >> 1);
+      if (k === 0) lat += d; else lon += d;
+    }
+    out.push([lat / 1e5, lon / 1e5]);
+  }
+  return out;
+}
+// 한 대만 볼 때는 도로 경로 선, 전체를 볼 때는 곧은 점선
+function useRoad(c, on) {
+  if (!c.road) return;
+  if (on) { c.group.removeLayer(c.dash); c.group.addLayer(c.road); }
+  else { c.group.removeLayer(c.road); c.group.addLayer(c.dash); }
+}
 const soloMarkers = {}; // 이름 -> 표시
 
 function pin(cls, color, text) {
@@ -1046,7 +1073,13 @@ function initMap() {
     const color = carColor(i);
     const group = L.layerGroup().addTo(map);
     const path = [car.pos].concat(car.riders.map(function (r) { return r[3]; }), [DATA.goal.pos]);
-    L.polyline(path, { color: color, weight: 3, opacity: 0.75, dashArray: "6 6" }).addTo(group);
+    const dash = L.polyline(path, { color: color, weight: 3, opacity: 0.75, dashArray: "6 6" }).addTo(group);
+    // 도로를 따라가는 경로 선: 이 차 한 대만 볼 때 곧은 점선 대신 그린다 (자료에 있을 때만)
+    const roadPts = decodePath(car.path);
+    const road = roadPts.length > 1 ? L.layerGroup([
+      L.polyline(roadPts, { color: "#fff", weight: 9, opacity: 0.9 }),
+      L.polyline(roadPts, { color: color, weight: 5, opacity: 0.95 })
+    ]) : null;
     car.riders.forEach(function (r) {
       tip(L.marker(r[3], { icon: pin("rdr", color) }), nm(r[0]) + " → " + nm(car.driver) + " 차 (" + r[1] + ")").addTo(group);
     });
@@ -1054,7 +1087,7 @@ function initMap() {
     const m = tip(L.marker(car.pos, { icon: pin("drv", color, String(i + 1)), zIndexOffset: 500 }),
       (i + 1) + "번 " + nm(car.driver) + " (운전) · 동승: " + names).addTo(group);
     m.on("click", function () { pickCar(i); });
-    carLayers.push({ group: group, bounds: L.latLngBounds(path) });
+    carLayers.push({ group: group, bounds: L.latLngBounds(road ? roadPts.concat(path) : path), dash: dash, road: road });
     path.forEach(function (p) { pts.push(p); });
   });
 
@@ -1069,6 +1102,7 @@ function showOnly(idx) {
   onlyCar = idx;
   if (!map) return;
   carLayers.forEach(function (c, i) {
+    useRoad(c, i === idx);
     if (i === idx) { if (!map.hasLayer(c.group)) c.group.addTo(map); }
     else if (map.hasLayer(c.group)) map.removeLayer(c.group);
   });
@@ -1077,7 +1111,7 @@ function showOnly(idx) {
 function showAllCars() {
   onlyCar = -1;
   if (!map) return;
-  carLayers.forEach(function (c) { if (!map.hasLayer(c.group)) c.group.addTo(map); });
+  carLayers.forEach(function (c) { useRoad(c, false); if (!map.hasLayer(c.group)) c.group.addTo(map); });
   Object.keys(soloMarkers).forEach(function (k) { if (!map.hasLayer(soloMarkers[k])) soloMarkers[k].addTo(map); });
 }
 // 한 차만 골라 지도에서 크게 보여 준다(다른 차 표시는 숨긴다). scrollToCard 가 true 면 카드로 내려간다.
