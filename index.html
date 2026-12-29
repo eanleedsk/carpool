@@ -153,6 +153,10 @@
   .route { margin-top: 8px; font-size: 13px; color: var(--muted); }
   .note { margin-top: 8px; font-size: 13px; color: #9A3412; background: #FFF7ED; border-radius: 6px; padding: 6px 8px; }
   .names { display: flex; flex-wrap: wrap; gap: 6px; }
+  .edit-open-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .edit-open { border: 0; background: var(--accent); color: #fff; font-weight: 800; border-radius: 8px; padding: 9px 14px; font-size: 15px; cursor: pointer; }
+  body.editing #solo, body.editing #self { min-height: 44px; }
+  body.editing .name.drag-chip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-bottom: 2px dashed #EA7600; }
   .name { background: #F1F5F9; border-radius: 8px; padding: 5px 10px; font-size: 14px; }
   .name small { color: var(--muted); }
   .hl { outline: 3px solid var(--accent); }
@@ -213,6 +217,10 @@
 
   <h2>함께 타는 차 <small>한 차에 운전자 포함 3명(동승자 최대 2명) · 카드를 누르면 탑승 장소 입력과 티맵 길안내가 열립니다</small></h2>
   <div class="map-help" id="timeNote" style="margin:0 0 8px"></div>
+  <div class="edit-open-row" id="editRow" hidden>
+    <button class="edit-open" id="editOpen" type="button">편성 수정하기</button>
+    <span>차를 바꾸거나 개별 이동으로 바꿀 때 누르세요. 이름을 끌거나 이름 아래 "옮기기"를 고른 뒤 [바뀐 내용 저장]을 누르면 모두에게 반영됩니다.</span>
+  </div>
   <div class="grid" id="cars"></div>
 
   <h2>혼자 오는 회사 차량</h2>
@@ -286,7 +294,7 @@ function callApi(params) {
     return r.json();
   }).then(function (res) {
     if (!res || !res.ok) throw new Error((res && res.error) || "unknown");
-    if (res.cap) canPlate = res.cap.indexOf("plate") >= 0;
+    if (res.cap) { canPlate = res.cap.indexOf("plate") >= 0; canEditCap = res.cap.indexOf("edit") >= 0; }
     return res;
   });
 }
@@ -432,7 +440,7 @@ function carCard(car, idx) {
     const li = el("li");
     const name = el("span");
     const nameB = el("b", "", nm(r[0]));
-    if (adminKey) { nameB.className = "drag-name"; makeDraggable(nameB, r[0], car.driver); }
+    if (canEdit) { nameB.className = "drag-name"; makeDraggable(nameB, r[0], car.driver); }
     name.appendChild(nameB);
     name.appendChild(el("span", "area", "  " + r[1]));
     // 본인이 입력한 탑승 장소 (있으면 티맵 단추도 같이)
@@ -447,11 +455,11 @@ function carCard(car, idx) {
     } else {
       name.appendChild(el("div", "place none", "탑승 장소 미입력"));
     }
-    if (adminKey) {
+    if (canEdit) {
       const h = el("span", "drag-h", "⠿ 끌어서 다른 차로 옮기기");
       makeDraggable(h, r[0], car.driver);
       name.appendChild(el("div", "", "")).appendChild(h);
-      name.appendChild(moveSelect(r[0], car.driver));
+      name.appendChild(moveSelect(r[0]));
     }
     li.appendChild(name);
     li.appendChild(timeEl(r[2]));
@@ -652,6 +660,10 @@ function renderCars() {
 const ADMIN_KEY_STORE = "carpool_admin";
 const MAX_RIDERS = 2;
 let adminKey = "";
+let canEdit = false;    // 지금 편성을 고치는 중인지 (관리자 모드이거나, 누구나 쓰는 '편성 수정' 모드)
+let canEditCap = false; // 저장소가 '누구나 편성 수정'을 받을 준비가 됐는지
+let baseRev = 0;        // 내가 받아 온 편성의 판 번호 (저장할 때 같이 보내 동시 수정을 알아챈다)
+const TO_SOLO = "@solo", TO_SELF = "@self"; // 옮길 곳: 혼자 오는 차 / 개별 이동
 let dirty = 0; // 아직 저장 안 한 변경 수
 
 function adminPost(key, body) {
@@ -669,7 +681,7 @@ function adminPost(key, body) {
   });
 }
 function adminState(text) {
-  document.getElementById("admState").textContent = text || ("관리자 모드" + (dirty ? " · 저장 안 한 변경 " + dirty + "건" : ""));
+  document.getElementById("admState").textContent = text || ((adminKey ? "관리자 모드" : "편성 수정 중") + (dirty ? " · 저장 안 한 변경 " + dirty + "건" : ""));
   document.getElementById("admSave").disabled = !dirty;
 }
 // 열쇠가 맞는지 저장소에 물어보고, 맞으면 관리자 모드를 켠다
@@ -677,16 +689,27 @@ function enterAdmin(key) {
   return adminPost(key, { action: "dump" }).then(function () {
     adminKey = key;
     try { localStorage.setItem(ADMIN_KEY_STORE, key); } catch (e) { /* 기억 못 해도 그대로 쓴다 */ }
-    document.getElementById("adminBar").hidden = false;
-    adminState();
-    redraw();
+    editOn(true);
   });
+}
+// 고치는 중 화면을 켜고 끈다 (관리자 모드·누구나 쓰는 '편성 수정' 모드 공통)
+function editOn(on) {
+  canEdit = on;
+  document.body.classList.toggle("editing", on);
+  document.getElementById("adminBar").hidden = !on;
+  document.getElementById("editRow").hidden = on || !canEditCap;
+  if (on) { adminState(); redraw(); }
+}
+// 누구나: 편성 수정 시작 (페이지 비밀번호를 넣고 들어온 사람이면 된다)
+function enterEdit() {
+  if (!DATA || canEdit) return;
+  editOn(true);
 }
 function exitAdmin() {
   adminKey = "";
   dirty = 0;
   try { localStorage.removeItem(ADMIN_KEY_STORE); } catch (e) { /* 무시 */ }
-  document.getElementById("adminBar").hidden = true;
+  editOn(false);
   return reloadData();
 }
 // 저장소 자료를 다시 받아 화면을 새로 그린다 (저장 안 한 변경은 버린다)
@@ -697,24 +720,41 @@ function reloadData() {
     remember(res);
     stale = false;
     dirty = 0;
-    if (adminKey) adminState();
+    if (canEdit) adminState();
     redraw();
   });
 }
-// 동승자 이름 아래에 붙는 "다른 차로 옮기기" 고르기 칸
-function moveSelect(name, fromDriver) {
+// 그 사람이 지금 어디에 있는지: 운전자(driver)·동승자(rider)·혼자 오는 차(solo)·개별 이동(self)
+function whereIs(name) {
+  for (let i = 0; i < DATA.cars.length; i++) {
+    const c = DATA.cars[i];
+    if (c.driver === name) return { kind: "driver", car: c };
+    const row = c.riders.filter(function (r) { return r[0] === name; })[0];
+    if (row) return { kind: "rider", car: c, row: row };
+  }
+  const s = DATA.solo.filter(function (x) { return x[0] === name; })[0];
+  if (s) return { kind: "solo", row: s };
+  if (DATA.self.indexOf(name) >= 0) return { kind: "self" };
+  return null;
+}
+// 이름 아래에 붙는 "옮기기" 고르기 칸 (동승자·혼자 오는 차·개별 이동 모두)
+function moveSelect(name) {
+  const w = whereIs(name);
   const sel = el("select", "move-sel");
-  sel.setAttribute("aria-label", name + " 다른 차로 옮기기");
-  sel.appendChild(new Option("다른 차로 옮기기…", ""));
+  sel.setAttribute("aria-label", name + " 옮기기");
+  sel.appendChild(new Option("옮기기…", ""));
   DATA.cars.forEach(function (c, i) {
-    if (c.driver !== fromDriver && c.riders.length < MAX_RIDERS) {
-      sel.appendChild(new Option((i + 1) + "번 " + nm(c.driver) + " 차 (" + c.area + ", 동승 " + c.riders.length + "명)", c.driver));
+    if (c.driver !== name && !(w && w.kind === "rider" && w.car === c) && c.riders.length < MAX_RIDERS) {
+      sel.appendChild(new Option((i + 1) + "번 " + nm(c.driver) + " 차에 타기 (" + c.area + ", 동승 " + c.riders.length + "명)", c.driver));
     }
   });
   DATA.solo.forEach(function (s) {
-    sel.appendChild(new Option(nm(s[0]) + " 차 (" + s[1] + ", 지금 혼자 옴)", s[0]));
+    if (s[0] !== name) sel.appendChild(new Option(nm(s[0]) + " 차에 타기 (" + s[1] + ", 지금 혼자 옴)", s[0]));
   });
+  if (!w || w.kind !== "solo") sel.appendChild(new Option("직접 운전해서 오기 (혼자 오는 차)", TO_SOLO));
+  if (!w || w.kind !== "self") sel.appendChild(new Option("개별 이동 (카풀 제외)", TO_SELF));
   sel.addEventListener("click", function (ev) { ev.stopPropagation(); });
+  sel.addEventListener("pointerdown", function (ev) { ev.stopPropagation(); });
   sel.addEventListener("change", function () {
     if (sel.value) { moveRider(name, sel.value); }
   });
@@ -724,7 +764,11 @@ function moveSelect(name, fromDriver) {
 let drag = null;       // 지금 끌고 있는 것
 let dragJust = false;  // 방금 끌기를 끝냈는지 (끝난 직후의 '누름'이 카드 창을 열지 않게)
 function canDrop(toDriver) {
-  if (!drag || toDriver === drag.from) return false;
+  if (!drag || toDriver === drag.from || toDriver === drag.name) return false;
+  const w = whereIs(drag.name);
+  if (!w || w.kind === "driver") return false;
+  if (toDriver === TO_SELF) return w.kind !== "self";
+  if (toDriver === TO_SOLO) return w.kind !== "solo";
   const car = DATA.cars.filter(function (c) { return c.driver === toDriver; })[0];
   if (car) return car.riders.length < MAX_RIDERS;
   return DATA.solo.some(function (s) { return s[0] === toDriver; });
@@ -812,38 +856,111 @@ function clearTimes(car) {
   car.riders.forEach(function (r) { r[2] = ""; });
   car.route = routeText(car);
 }
-// 동승자 한 명을 다른 운전자 차로 옮긴다 (화면에서만, 저장은 따로)
-function moveRider(name, toDriver) {
-  const from = DATA.cars.filter(function (c) { return c.riders.some(function (r) { return r[0] === name; }); })[0];
-  if (!from || from.driver === toDriver) return;
-  const row = from.riders.filter(function (r) { return r[0] === name; })[0];
-  let to = DATA.cars.filter(function (c) { return c.driver === toDriver; })[0];
-  if (to && to.riders.length >= MAX_RIDERS) return;
-  if (!to) {
-    // 혼자 오던 차가 동승 차가 된다
-    const s = DATA.solo.filter(function (x) { return x[0] === toDriver; })[0];
-    if (!s) return;
-    DATA.solo = DATA.solo.filter(function (x) { return x[0] !== toDriver; });
-    to = { driver: s[0], area: s[1], pos: s[2], depart: "", route: "", riders: [] };
-    DATA.cars.push(to);
+// 한 사람을 옮긴다 (화면에서만, 저장은 따로). target = 운전자 이름(그 차에 탐) / TO_SOLO(직접 운전, 혼자) / TO_SELF(개별 이동)
+function moveRider(name, target) {
+  const w = whereIs(name);
+  if (!w || target === name) return;
+  if (w.kind === "driver") { alert(nm(name) + " 님 차에 타는 사람을 먼저 다른 차로 옮겨 주세요."); return; }
+  if ((w.kind === "rider" && w.car.driver === target) || (w.kind === "solo" && target === TO_SOLO) || (w.kind === "self" && target === TO_SELF)) return;
+  // 받을 차가 있는지, 자리가 있는지 먼저 본다
+  let to = null, soloTo = null;
+  if (target !== TO_SOLO && target !== TO_SELF) {
+    to = DATA.cars.filter(function (c) { return c.driver === target; })[0];
+    if (to && to.riders.length >= MAX_RIDERS) return;
+    if (!to) {
+      soloTo = DATA.solo.filter(function (x) { return x[0] === target; })[0];
+      if (!soloTo) return;
+    }
   }
-  from.riders = from.riders.filter(function (r) { return r[0] !== name; });
-  to.riders.push(row);
-  // 그 사람에 대한 메모(합류 장소 등)는 사람을 따라간다
-  if (from.note && from.note.indexOf(name) >= 0) { to.note = from.note; delete from.note; }
-  clearTimes(to);
-  if (from.riders.length) {
-    clearTimes(from);
+  // 지금 자리에서 떼어 낸다
+  let area = "", pos = null, note = "";
+  if (w.kind === "rider") {
+    const from = w.car;
+    area = w.row[1]; pos = w.row[3];
+    from.riders = from.riders.filter(function (r) { return r[0] !== name; });
+    // 그 사람에 대한 메모(합류 장소 등)는 사람을 따라간다
+    if (from.note && from.note.indexOf(name) >= 0) { note = from.note; delete from.note; }
+    if (from.riders.length) {
+      clearTimes(from);
+    } else {
+      // 태울 사람이 없어진 차는 혼자 오는 차가 된다
+      DATA.cars = DATA.cars.filter(function (c) { return c !== from; });
+      DATA.solo.push([from.driver, from.area, from.pos, ""]);
+    }
+  } else if (w.kind === "solo") {
+    area = w.row[1]; pos = w.row[2];
+    DATA.solo = DATA.solo.filter(function (x) { return x[0] !== name; });
   } else {
-    // 태울 사람이 없어진 차는 혼자 오는 차가 된다
-    DATA.cars = DATA.cars.filter(function (c) { return c !== from; });
-    DATA.solo.push([from.driver, from.area, from.pos, ""]);
+    const p = (DATA.people || {})[name];
+    if (!p) { alert(nm(name) + " 님은 위치 정보가 없어 여기서 옮길 수 없습니다. 관리자에게 알려 주세요."); return; }
+    area = p[0]; pos = p[1];
+    DATA.self = DATA.self.filter(function (x) { return x !== name; });
+  }
+  // 새 자리에 놓는다
+  if (target === TO_SELF) {
+    DATA.self.push(name);
+    if (!DATA.people) DATA.people = {};
+    DATA.people[name] = [area, pos]; // 나중에 다시 차에 탈 수 있게 지역·위치를 남겨 둔다
+  } else if (target === TO_SOLO) {
+    DATA.solo.push([name, area, pos, ""]);
+  } else {
+    if (!to) {
+      // 혼자 오던 차가 동승 차가 된다
+      DATA.solo = DATA.solo.filter(function (x) { return x[0] !== target; });
+      to = { driver: soloTo[0], area: soloTo[1], pos: soloTo[2], depart: "", route: "", riders: [] };
+      DATA.cars.push(to);
+    }
+    to.riders.push([name, area, "", pos]);
+    if (note) to.note = note;
+    clearTimes(to);
   }
   dirty++;
   adminState();
   redraw();
 }
+// 저장소에 관리 열쇠 없이 보내는 요청 (누구나 쓰는 '편성 수정' 저장)
+function postApi(body) {
+  return fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(body)
+  }).then(function (r) {
+    if (!r.ok) throw new Error("network");
+    return r.json();
+  }).then(function (res) {
+    if (!res || !res.ok) throw new Error((res && res.error) || "unknown");
+    return res;
+  });
+}
+// 누구나 쓰는 '편성 수정' 저장: 내가 받아 온 판 번호를 같이 보내, 그사이 다른 사람이 고쳤으면 저장소가 거절한다
+function saveEditsOpen() {
+  adminState("저장하는 중입니다…");
+  document.getElementById("admSave").disabled = true;
+  const now = new Date();
+  DATA.version = "수정 " + (now.getMonth() + 1) + "/" + now.getDate() + " " +
+    String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  return postApi({ action: "edit_data", pw: pagePw, rev: baseRev, data: DATA }).then(function (res) {
+    if (typeof res.rev === "number") baseRev = res.rev;
+    dirty = 0;
+    stale = false;
+    lastData = JSON.stringify(DATA);
+    lastSeen = "";
+    adminState("저장했습니다. 바뀐 차의 출발·탑승 시각은 다시 계산된 뒤 표시됩니다.");
+    document.getElementById("verChip").textContent = DATA.version;
+  }).catch(function (err) {
+    const why = err && err.message;
+    if (why === "conflict") {
+      adminState("저장하지 않았습니다. 그사이 다른 사람이 편성을 고쳤습니다. [되돌리기]를 눌러 최신 편성을 받은 뒤 다시 고쳐 주세요.");
+    } else if (why === "bad_names" || why === "bad_data") {
+      adminState("저장하지 못했습니다. [되돌리기]를 눌러 최신 편성을 받은 뒤 다시 고쳐 주세요.");
+    } else {
+      adminState("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요. (변경 " + dirty + "건은 화면에 남아 있습니다)");
+    }
+    document.getElementById("admSave").disabled = false;
+  });
+}
 function saveEdits() {
+  if (!adminKey) return saveEditsOpen();
   adminState("저장하는 중입니다…");
   document.getElementById("admSave").disabled = true;
   // 내가 고치는 사이 다른 곳(다른 관리자·PC)에서 조 편성이 바뀌었으면 덮어쓰기 전에 묻는다
@@ -886,6 +1003,7 @@ let syncBusy = false;
 let lastTouch = Date.now();
 let navIdx = -1;     // 열려 있는 길안내 창의 차 번호 (-1 = 닫힘)
 function remember(res) {
+  if (typeof res.rev === "number") baseRev = res.rev;
   lastData = JSON.stringify(res.data);
   lastSeen = JSON.stringify([res.data, res.pickups]);
 }
@@ -902,7 +1020,7 @@ function syncNow() {
     if (typing() || drag) return; // 입력·끌기 중이면 이번에는 건너뛰고 다음 차례에 반영
     const dataStr = JSON.stringify(res.data);
     const openDriver = navIdx >= 0 && DATA.cars[navIdx] ? DATA.cars[navIdx].driver : "";
-    if (dataStr !== lastData && adminKey && dirty) {
+    if (dataStr !== lastData && canEdit && dirty) {
       // 관리자가 저장 안 한 변경을 들고 있으면 조 편성은 덮지 않는다 (탑승 장소만 받아 온다)
       stale = true;
       pickups = cleanPickups(res.pickups);
@@ -980,16 +1098,23 @@ function render() {
   const soloBox = document.getElementById("solo");
   DATA.solo.forEach(function (s) {
     const chip = nameChip(s[0], s[1] + (s[3] ? " · 출발 " + s[3] : ""));
-    chip.setAttribute("data-drop", s[0]); // 관리자가 동승자를 끌어다 놓을 수 있는 곳
+    chip.setAttribute("data-drop", s[0]); // 고치는 중: 동승자를 끌어다 놓을 수 있는 곳
+    if (canEdit) { chip.classList.add("drag-chip"); makeDraggable(chip, s[0], s[0]); chip.appendChild(moveSelect(s[0])); }
     soloBox.appendChild(chip);
   });
+  soloBox.setAttribute("data-drop", TO_SOLO); // 빈 곳에 놓으면 '직접 운전(혼자 오는 차)'이 된다
   document.getElementById("timeNote").textContent = DATA.timeNote || "";
 
   const selfBox = document.getElementById("self");
-  DATA.self.forEach(function (n) { selfBox.appendChild(nameChip(n)); });
-  // 개별 이동하는 사람이 없으면 그 구역을 통째로 숨긴다
-  document.getElementById("selfHead").hidden = !DATA.self.length;
-  document.getElementById("selfCard").hidden = !DATA.self.length;
+  DATA.self.forEach(function (n) {
+    const chip = nameChip(n);
+    if (canEdit) { chip.classList.add("drag-chip"); makeDraggable(chip, n, ""); chip.appendChild(moveSelect(n)); }
+    selfBox.appendChild(chip);
+  });
+  selfBox.setAttribute("data-drop", TO_SELF); // 여기에 놓으면 '개별 이동'이 된다
+  // 개별 이동하는 사람이 없으면 그 구역을 통째로 숨긴다 (고치는 중에는 놓을 곳이 필요하므로 보인다)
+  document.getElementById("selfHead").hidden = !DATA.self.length && !canEdit;
+  document.getElementById("selfCard").hidden = !DATA.self.length && !canEdit;
 
   const advBox = document.getElementById("advance");
   DATA.advance.forEach(function (n) { advBox.appendChild(nameChip(n)); });
@@ -1221,6 +1346,7 @@ function startWith(pw, fromMemory) {
     document.getElementById("tmapGoal").hidden = false;
     render();
     initMap();
+    document.getElementById("editRow").hidden = !canEditCap;
     // 이 기기에서 관리자 확인을 한 적이 있으면 (또는 관리자 링크로 들어왔으면) 관리자 모드를 켠다
     let key = "";
     const m = /^#admin=(.+)$/.exec(location.hash);
@@ -1281,6 +1407,7 @@ gatePw.addEventListener("keydown", function (ev) { if (ev.key === "Enter") gateB
     }).then(function () { go.disabled = false; });
   });
   keyBox.addEventListener("keydown", function (ev) { if (ev.key === "Enter") go.click(); });
+  document.getElementById("editOpen").addEventListener("click", enterEdit);
   document.getElementById("admSave").addEventListener("click", saveEdits);
   document.getElementById("admUndo").addEventListener("click", function () {
     if (dirty && !confirm("저장 안 한 변경 " + dirty + "건을 버리고 저장된 편성으로 되돌릴까요?")) return;
