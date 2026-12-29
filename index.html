@@ -26,7 +26,14 @@
     font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
     line-height: 1.5;
   }
-  header { background: var(--navy); color: #fff; padding: 22px 16px 26px; }
+  header { background: var(--navy); color: #fff; padding: 22px 16px 26px; position: relative; overflow: hidden; }
+  header .wrap { position: relative; z-index: 1; }
+  /* 호텔 사진(hotel.jpg)이 같은 폴더에 있으면 제목 뒤에 깔린다. 없으면 예전처럼 남색 바탕만 보인다. */
+  #hotelImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  header.has-photo { padding: 84px 16px 22px; text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+  header.has-photo::after { content: ""; position: absolute; inset: 0; z-index: 0;
+    background: linear-gradient(180deg, rgba(10,37,64,.10) 0%, rgba(10,37,64,.55) 55%, rgba(10,37,64,.92) 100%); }
+  @media (min-width: 700px) { header.has-photo { padding-top: 150px; } }
   .wrap { max-width: 980px; margin: 0 auto; }
   h1 { margin: 0 0 10px; font-size: 22px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -169,6 +176,7 @@
 </head>
 <body>
 <header>
+  <img id="hotelImg" src="hotel.jpg" alt="웨이브엠호텔 이스트" onload="this.parentNode.classList.add('has-photo')" onerror="this.remove()">
   <div class="wrap">
     <h1>Kick-off 카풀</h1>
     <div class="chips">
@@ -246,7 +254,7 @@
 </div>
 
 <footer class="wrap">
-  초안입니다. 조 편성과 시간은 바뀔 수 있습니다. 정확한 탑승 장소는 같은 차 직원끼리 정해 주세요.<br>
+  초안입니다. 조 편성과 시간은 바뀔 수 있습니다. 지도의 위치는 사는 동네 근처일 뿐 집 위치가 아닙니다. 정확한 탑승 장소는 아래 칸에 넣어 운전자와 나눠 주세요.<br>
   이 안내는 AI 도움으로 작성되었습니다. 지도: © OpenStreetMap contributors
   · <button class="adm-link" id="admOpen" type="button">관리자</button>
 </footer>
@@ -338,7 +346,7 @@ function deleteButton(name, msg, after) {
 // 검색 결과 아래에 붙는 "내 탑승 장소" 입력 칸
 function pickupForm(name) {
   const box = el("div", "pickup");
-  const label = el("label", "", "내 탑승 장소 (예: 성복역 2번 출구, ○○아파트 정문)");
+  const label = el("label", "", "내 탑승 장소 (예: 성복역 2번 출구, ○○사거리 편의점 앞)");
   const input = el("input");
   input.type = "text";
   input.maxLength = PLACE_MAX;
@@ -1181,9 +1189,9 @@ function initMap() {
     document.getElementById("map").textContent = "지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.";
     return;
   }
-  map = L.map("map", { scrollWheelZoom: false });
+  map = L.map("map", { scrollWheelZoom: false, maxZoom: 13 });   // 건물이 보일 만큼은 확대되지 않게 (지도 위 위치는 동네 수준)
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 18, attribution: "&copy; OpenStreetMap"
+    maxZoom: 13, attribution: "&copy; OpenStreetMap"
   }).addTo(map);
 
   const pts = [DATA.goal.pos];
@@ -1197,7 +1205,10 @@ function initMap() {
   DATA.cars.forEach(function (car, i) {
     const color = carColor(i);
     const group = L.layerGroup().addTo(map);
-    const path = [car.pos].concat(car.riders.map(function (r) { return r[3]; }), [DATA.goal.pos]);
+    // 동승자가 탑승 장소를 넣어 위치가 확인됐으면(pickupPos) 동네 대신 그 장소에 찍는다
+    const known = DATA.pickupPos || {};
+    const ridPos = function (r) { const k = known[r[0]]; return k ? [k[0], k[1]] : r[3]; };
+    const path = [car.pos].concat(car.riders.map(ridPos), [DATA.goal.pos]);
     const dash = L.polyline(path, { color: color, weight: 3, opacity: 0.75, dashArray: "6 6" }).addTo(group);
     // 도로를 따라가는 경로 선: 이 차 한 대만 볼 때 곧은 점선 대신 그린다 (자료에 있을 때만)
     const roadPts = decodePath(car.path);
@@ -1206,7 +1217,7 @@ function initMap() {
       L.polyline(roadPts, { color: color, weight: 5, opacity: 0.95 })
     ]) : null;
     car.riders.forEach(function (r) {
-      tip(L.marker(r[3], { icon: pin("rdr", color) }), nm(r[0]) + " → " + nm(car.driver) + " 차 (" + r[1] + ")").addTo(group);
+      tip(L.marker(ridPos(r), { icon: pin("rdr", color) }), nm(r[0]) + " → " + nm(car.driver) + " 차 (" + (known[r[0]] ? "탑승: " + known[r[0]][2] : r[1]) + ")").addTo(group);
     });
     const names = car.riders.map(function (r) { return nm(r[0]); }).join(", ");
     const m = tip(L.marker(car.pos, { icon: pin("drv", color, String(i + 1)), zIndexOffset: 500 }),
